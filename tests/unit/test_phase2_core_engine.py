@@ -200,10 +200,18 @@ def test_dag_validation_parallelism_resume_failure_and_cancel(tmp_path: Path):
     repo = TaskRepository(db)
     reg = ToolRegistry()
     counts: Dict[str, int] = {"a": 0, "b": 0, "c": 0}
+    in_flight = 0
+    max_in_flight = 0
 
-    async def work_sleep(tag: str, delay: float = 0.15) -> ToolResult:
+    async def work_sleep(tag: str, delay: float = 0.05) -> ToolResult:
+        nonlocal in_flight, max_in_flight
         counts[tag] += 1
-        await asyncio.sleep(delay)
+        in_flight += 1
+        max_in_flight = max(max_in_flight, in_flight)
+        try:
+            await asyncio.sleep(delay)
+        finally:
+            in_flight -= 1
         return ToolResult(tool_name="work", ok=True, verified=True, output=tag)
 
     async def work_fail() -> ToolResult:
@@ -218,17 +226,15 @@ def test_dag_validation_parallelism_resume_failure_and_cancel(tmp_path: Path):
 
     executor = TaskExecutor(reg, repo, event_bus=bus, max_concurrency=4)
 
-    # 2. Genuine parallel execution (two 0.15s independent steps run concurrently!)
+    # 2. Genuine parallel execution (both independent steps overlap in flight!)
     plan = TaskPlan("par-1", "Parallel test", [
-        PlanStep("a", "Step A", "work", {"tag": "a", "delay": 0.15}),
-        PlanStep("b", "Step B", "work", {"tag": "b", "delay": 0.15}),
+        PlanStep("a", "Step A", "work", {"tag": "a", "delay": 0.12}),
+        PlanStep("b", "Step B", "work", {"tag": "b", "delay": 0.12}),
         PlanStep("c", "Step C", "work", {"tag": "c", "delay": 0.01}, depends_on=["a", "b"]),
     ])
-    t0 = time.perf_counter()
     done = asyncio.run(executor.execute(plan))
-    elapsed = time.perf_counter() - t0
     assert done.status == "completed"
-    assert elapsed < 0.28, f"Expected parallel execution (<0.28s), took {elapsed:.3f}s"
+    assert max_in_flight >= 2, f"Expected concurrent overlap (max_in_flight>=2), got {max_in_flight}"
     assert 1.0 in progress_events
 
     # 3. Idempotent resume skips already-completed steps

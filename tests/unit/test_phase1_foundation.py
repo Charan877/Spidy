@@ -112,8 +112,10 @@ def test_persistence_repositories_and_cascade(tmp_path: Path):
 
 
 def test_bootstrap_returns_clean_status(tmp_path: Path):
-    cfg, _bus, _db, _state = bootstrap(project_root=tmp_path)
+    cfg, _bus, _db, _state, _mem, _hub, tools, _conv, _exec = bootstrap(project_root=tmp_path)
     status = build_foundation_status(cfg)
     assert status["product"] == "SPIDY"
-    assert status["phase"] == "phase-1-foundation"
+    assert status["phase"] == "native-desktop-rebuild"
     assert cfg.db_path.exists()
+    assert "get_current_datetime" in tools.names()
+    assert "list_google_accounts" in tools.names()

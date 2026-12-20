@@ -1,7 +1,8 @@
-"""SPIDY Desktop Companion application bootstrap (Phase 1 foundation)."""
+"""SPIDY Desktop Companion application bootstrap and native PySide6 launcher."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -12,15 +13,20 @@ from spidy.core.config import SpidyConfig, load_config
 from spidy.core.events import EventBus
 from spidy.core.logging import configure_logging
 from spidy.core.state import AppState
-from spidy.persistence.database import Database
+from spidy.integrations.google import DPAPITokenStore, GoogleAccountHub, GoogleOAuthClient, register_google_tools
+from spidy.intelligence import ConversationEngine, build_default_router
+from spidy.memory import MemoryService
+from spidy.orchestration import TaskExecutor
+from spidy.persistence import AccountRepository, Database, TaskRepository
+from spidy.tools import ToolRegistry, register_core_tools
 
 
 def build_foundation_status(config: SpidyConfig) -> Dict[str, Any]:
-    """Return non-secret startup diagnostics for the Phase 1 foundation."""
+    """Return non-secret startup diagnostics."""
     return {
         "product": "SPIDY",
         "version": __version__,
-        "phase": "phase-1-foundation",
+        "phase": "native-desktop-rebuild",
         "platform": sys.platform,
         "data_dir": str(config.data_dir),
         "db_path": str(config.db_path),
@@ -29,21 +35,65 @@ def build_foundation_status(config: SpidyConfig) -> Dict[str, Any]:
     }
 
 
-def bootstrap(project_root: Optional[Path] = None) -> tuple[SpidyConfig, EventBus, Database, AppState]:
-    """Initialize core config, logging, event bus, SQLite WAL database, and state."""
+def bootstrap(project_root: Optional[Path] = None):
+    """Initialize config, logging, event bus, persistence, memory, Google Hub, tools, and orchestration."""
     cfg = load_config(project_root=project_root)
     configure_logging(log_dir=cfg.logs_dir)
     bus = EventBus()
     db = Database(cfg.db_path)
     db.initialize()
     state = AppState()
-    return cfg, bus, db, state
+
+    memory = MemoryService(db)
+    tools = ToolRegistry()
+    register_core_tools(tools, memory)
+
+    google_hub = GoogleAccountHub(
+        accounts=AccountRepository(db),
+        tokens=DPAPITokenStore(cfg.tokens_dir),
+        oauth=GoogleOAuthClient(
+            client_json_path=cfg.credentials_dir / "google_oauth_client.json",
+            env_file_path=cfg.project_root / ".env",
+        ),
+    )
+    register_google_tools(tools, google_hub)
+
+    router = build_default_router(cfg)
+    conversation = ConversationEngine(router, memory, tools, event_bus=bus, state=state)
+    executor = TaskExecutor(tools, TaskRepository(db), event_bus=bus, state=state)
+    return cfg, bus, db, state, memory, google_hub, tools, conversation, executor
 
 
-def main() -> int:
-    cfg, _bus, _db, _state = bootstrap()
-    print(json.dumps(build_foundation_status(cfg), indent=2))
-    return 0
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="SPIDY native Windows desktop AI companion")
+    parser.add_argument("--status", action="store_true", help="Print non-secret diagnostics and exit")
+    args = parser.parse_args(argv)
+
+    cfg, bus, _db, _state, _mem, google_hub, _tools, _conv, _exec = bootstrap()
+    if args.status:
+        out = build_foundation_status(cfg)
+        out["google"] = google_hub.status()["oauth_client"]
+        print(json.dumps(out, indent=2))
+        return 0
+
+    from PySide6.QtWidgets import QApplication
+    from spidy.ui import DynamicIslandWindow, UIBridge, WorkspaceWindow
+
+    app = QApplication(sys.argv)
+    bridge = UIBridge(bus)
+    island = DynamicIslandWindow()
+    workspace = WorkspaceWindow()
+    workspace.set_google_summary(google_hub.status())
+
+    bridge.mood_changed.connect(lambda m, r: (island.set_mood(m), workspace.set_mood(m, r)))
+    bridge.task_progress.connect(workspace.push_task_progress)
+    island.clicked.connect(lambda: (workspace.show(), workspace.raise_(), workspace.activateWindow()))
+
+    island.show()
+    try:
+        return app.exec()
+    finally:
+        bridge.close()
 
 
 if __name__ == "__main__":
