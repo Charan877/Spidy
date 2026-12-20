@@ -1,10 +1,14 @@
-"""Voice pipeline state contracts and speech normalization for SPIDY Desktop."""
+"""SPIDY hybrid voice subsystem — Phase 6.2 local voice engine."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
+
+from .capture import AudioCaptureController
+from .normalizer import normalize_for_speech, split_sentences
+from .playback import AudioPlaybackController
+from .vad import EnergyVAD, VADDecision, VADEventKind, compute_pcm16_rms, wrap_pcm16_as_wav
 
 
 class VoiceState(StrEnum):
@@ -22,15 +26,19 @@ class VoiceSettings:
     barge_in_enabled: bool = True
     startup_greeting_enabled: bool = False
     quiet_hours: str = ""
+    local_only: bool = False
 
 
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
-_CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
-
-
-def normalize_for_speech(text: str) -> str:
-    """Strip markdown formatting and code blocks so TTS speaks natural prose."""
-    cleaned = _CODE_FENCE_RE.sub(" (code omitted) ", text or "")
-    cleaned = _MD_LINK_RE.sub(r"\1", cleaned)
-    cleaned = cleaned.replace("**", "").replace("`", "").replace("#", "")
-    return " ".join(cleaned.split()).strip()
+__all__ = [
+    "AudioCaptureController",
+    "AudioPlaybackController",
+    "EnergyVAD",
+    "VADDecision",
+    "VADEventKind",
+    "VoiceSettings",
+    "VoiceState",
+    "compute_pcm16_rms",
+    "normalize_for_speech",
+    "split_sentences",
+    "wrap_pcm16_as_wav",
+]
