@@ -1,0 +1,14 @@
+{
+  "llm_provider": "groq",
+  "tts_provider": "kokoro",
+  "edge_voice": "en-US-AvaNeural",
+  "kokoro_voice": "af_heart",
+  "kokoro_speed": 1.0,
+  "startup_greeting_enabled": false,
+  "startup_greeting": "",
+  "quiet_hours": "",
+  "ipc_host": "127.0.0.1",
+  "ipc_port": 8340,
+  "user_name": "",
+  "city": ""
+}
