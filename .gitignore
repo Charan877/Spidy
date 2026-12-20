@@ -45,7 +45,3 @@ build/
 Thumbs.db
 desktop.ini
 .DS_Store
-
-# Frontend legacy cache (if present on historical branch)
-node_modules/
-frontend/dist/

@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [rebuild/native-desktop, main]
+    branches: [main]
   pull_request:
-    branches: [rebuild/native-desktop, main]
+    branches: [main]
 
 jobs:
   test-windows:
