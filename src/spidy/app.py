@@ -6,22 +6,32 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from spidy import __version__
 from spidy.core.config import SpidyConfig, load_config
 from spidy.core.events import EventBus
 from spidy.core.logging import configure_logging
 from spidy.core.state import AppState
-from spidy.integrations.google import DPAPITokenStore, GoogleAccountHub, GoogleOAuthClient, register_google_tools
+from spidy.integrations.google import (
+    DPAPITokenStore,
+    GoogleAccountHub,
+    GoogleOAuthClient,
+    register_google_tools,
+)
 from spidy.intelligence import ConversationEngine, build_default_router
 from spidy.memory import MemoryService
 from spidy.orchestration import TaskExecutor
-from spidy.persistence import AccountRepository, Database, TaskRepository
+from spidy.persistence import (
+    AccountRepository,
+    ConversationRepository,
+    Database,
+    TaskRepository,
+)
 from spidy.tools import ToolRegistry, register_core_tools
 
 
-def build_foundation_status(config: SpidyConfig) -> Dict[str, Any]:
+def build_foundation_status(config: SpidyConfig) -> dict[str, Any]:
     """Return non-secret startup diagnostics."""
     return {
         "product": "SPIDY",
@@ -35,8 +45,8 @@ def build_foundation_status(config: SpidyConfig) -> Dict[str, Any]:
     }
 
 
-def bootstrap(project_root: Optional[Path] = None):
-    """Initialize config, logging, event bus, persistence, memory, Google Hub, tools, and orchestration."""
+def bootstrap(project_root: Path | None = None):
+    """Initialize config, logging, persistence, memory, Google Hub, tools, and orchestration."""
     cfg = load_config(project_root=project_root)
     configure_logging(log_dir=cfg.logs_dir)
     bus = EventBus()
@@ -58,18 +68,30 @@ def bootstrap(project_root: Optional[Path] = None):
     )
     register_google_tools(tools, google_hub)
 
+    history_repo = ConversationRepository(db)
     router = build_default_router(cfg)
-    conversation = ConversationEngine(router, memory, tools, event_bus=bus, state=state)
+    conversation = ConversationEngine(
+        router,
+        memory,
+        tools,
+        event_bus=bus,
+        state=state,
+        history_repo=history_repo,
+    )
     executor = TaskExecutor(tools, TaskRepository(db), event_bus=bus, state=state)
     return cfg, bus, db, state, memory, google_hub, tools, conversation, executor
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="SPIDY native Windows desktop AI companion")
-    parser.add_argument("--status", action="store_true", help="Print non-secret diagnostics and exit")
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Print non-secret diagnostics and exit",
+    )
     args = parser.parse_args(argv)
 
-    cfg, bus, _db, _state, _mem, google_hub, _tools, _conv, _exec = bootstrap()
+    cfg, bus, _db, _state, _mem, google_hub, _tools, conv, _exec = bootstrap()
     if args.status:
         out = build_foundation_status(cfg)
         out["google"] = google_hub.status()["oauth_client"]
@@ -77,22 +99,28 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     from PySide6.QtWidgets import QApplication
-    from spidy.ui import DynamicIslandWindow, UIBridge, WorkspaceWindow
+
+    from spidy.ui import ConversationWorker, DynamicIslandWindow, UIBridge, WorkspaceWindow
 
     app = QApplication(sys.argv)
     bridge = UIBridge(bus)
+    worker = ConversationWorker(conv)
     island = DynamicIslandWindow()
-    workspace = WorkspaceWindow()
+    workspace = WorkspaceWindow(worker=worker)
     workspace.set_google_summary(google_hub.status())
+    workspace.load_messages(conv.load_history())
 
     bridge.mood_changed.connect(lambda m, r: (island.set_mood(m), workspace.set_mood(m, r)))
     bridge.task_progress.connect(workspace.push_task_progress)
-    island.clicked.connect(lambda: (workspace.show(), workspace.raise_(), workspace.activateWindow()))
+    island.clicked.connect(
+        lambda: (workspace.show(), workspace.raise_(), workspace.activateWindow())
+    )
 
     island.show()
     try:
         return app.exec()
     finally:
+        worker.shutdown()
         bridge.close()
 
 

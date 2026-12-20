@@ -5,8 +5,9 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -14,7 +15,7 @@ class Event:
     """Immutable internal event passed between services and UI bridge."""
 
     topic: str
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
     timestamp: float = field(default_factory=time.time)
 
 
@@ -26,7 +27,7 @@ class EventBus:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._subscribers: Dict[str, List[Subscriber]] = defaultdict(list)
+        self._subscribers: dict[str, list[Subscriber]] = defaultdict(list)
 
     def subscribe(self, topic: str, callback: Subscriber) -> Callable[[], None]:
         with self._lock:
@@ -39,12 +40,10 @@ class EventBus:
 
         return _unsubscribe
 
-    def publish(self, topic: str, payload: Dict[str, Any] | None = None) -> Event:
+    def publish(self, topic: str, payload: dict[str, Any] | None = None) -> Event:
         event = Event(topic=topic, payload=dict(payload or {}))
         with self._lock:
-            targets = list(self._subscribers.get(topic, ())) + list(
-                self._subscribers.get("*", ())
-            )
+            targets = list(self._subscribers.get(topic, ())) + list(self._subscribers.get("*", ()))
         for cb in targets:
             try:
                 cb(event)

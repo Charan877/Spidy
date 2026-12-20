@@ -7,7 +7,7 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Protocol
 
 import httpx
 from openai import AsyncOpenAI
@@ -21,50 +21,48 @@ from spidy.security.redaction import redact_secrets
 class ToolCallRequest:
     call_id: str
     name: str
-    arguments: Dict[str, Any]
+    arguments: dict[str, Any]
 
 
 @dataclass(frozen=True)
 class LLMResponse:
     ok: bool
     text: str = ""
-    tool_calls: List[ToolCallRequest] = field(default_factory=list)
+    tool_calls: list[ToolCallRequest] = field(default_factory=list)
     provider: str = ""
     model: str = ""
     latency_ms: float = 0.0
     error: str = ""
-    fallback_attempts: List[str] = field(default_factory=list)
+    fallback_attempts: list[str] = field(default_factory=list)
 
 
 class LLMProvider(Protocol):
     name: str
 
-    def is_configured(self) -> bool:
-        ...
+    def is_configured(self) -> bool: ...
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
-    ) -> LLMResponse:
-        ...
+    ) -> LLMResponse: ...
 
 
 class OpenAICompatibleProvider:
-    """Unified async client for OpenAI-compatible endpoints (Groq, OpenRouter, Cloudflare, DeepSeek, Ollama)."""
+    """Unified async client for OpenAI-compatible endpoints (Groq, OpenRouter, Cloudflare, etc.)."""
 
     def __init__(
         self,
         name: str,
         api_key: str,
         base_url: str,
-        models: List[str],
+        models: list[str],
         timeout: float = 20.0,
-        retry_fallback_model: Optional[str] = None,
+        retry_fallback_model: str | None = None,
         requires_api_key: bool = True,
-        extra_headers: Optional[Dict[str, str]] = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self._api_key = (api_key or "").strip()
@@ -74,12 +72,14 @@ class OpenAICompatibleProvider:
         self.retry_fallback_model = retry_fallback_model
         self.requires_api_key = requires_api_key
         self.extra_headers = dict(extra_headers or {})
-        self._client: Optional[AsyncOpenAI] = None
+        self._client: AsyncOpenAI | None = None
 
     def is_configured(self) -> bool:
         if not self.requires_api_key:
             return bool(self.base_url and self.models)
-        return bool(self._api_key and not is_placeholder(self._api_key) and self.base_url and self.models)
+        return bool(
+            self._api_key and not is_placeholder(self._api_key) and self.base_url and self.models
+        )
 
     def _get_client(self) -> AsyncOpenAI:
         if self._client is None:
@@ -94,8 +94,8 @@ class OpenAICompatibleProvider:
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
     ) -> LLMResponse:
@@ -110,7 +110,7 @@ class OpenAICompatibleProvider:
         last_err = ""
         for model in candidates:
             t0 = time.perf_counter()
-            kwargs: Dict[str, Any] = {
+            kwargs: dict[str, Any] = {
                 "model": model,
                 "messages": messages,
                 "max_tokens": max_tokens,
@@ -124,19 +124,23 @@ class OpenAICompatibleProvider:
                 latency_ms = (time.perf_counter() - t0) * 1000.0
                 msg = resp.choices[0].message if resp.choices else None
                 text = (getattr(msg, "content", None) or "").strip() if msg else ""
-                calls: List[ToolCallRequest] = []
+                calls: list[ToolCallRequest] = []
                 for tc in getattr(msg, "tool_calls", None) or []:
                     fn = getattr(tc, "function", None)
                     raw_args = getattr(fn, "arguments", "{}") or "{}"
                     try:
-                        parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                        parsed_args = (
+                            json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                        )
                     except Exception:
                         parsed_args = {}
-                    calls.append(ToolCallRequest(
-                        call_id=str(getattr(tc, "id", "") or ""),
-                        name=str(getattr(fn, "name", "") or ""),
-                        arguments=parsed_args if isinstance(parsed_args, dict) else {},
-                    ))
+                    calls.append(
+                        ToolCallRequest(
+                            call_id=str(getattr(tc, "id", "") or ""),
+                            name=str(getattr(fn, "name", "") or ""),
+                            arguments=parsed_args if isinstance(parsed_args, dict) else {},
+                        )
+                    )
                 return LLMResponse(
                     ok=True,
                     text=text,
@@ -149,11 +153,16 @@ class OpenAICompatibleProvider:
                 last_err = redact_secrets(f"{type(exc).__name__}: {exc}")[:200]
                 low = last_err.lower()
                 # Retry next candidate model on provider/rate/not-found errors
-                if any(tok in low for tok in ("400", "404", "429", "provider returned error", "rate", "not found")):
+                if any(
+                    tok in low
+                    for tok in ("400", "404", "429", "provider returned error", "rate", "not found")
+                ):
                     continue
                 break
 
-        return LLMResponse(ok=False, provider=self.name, model=self.models[0], error=last_err or "Request failed.")
+        return LLMResponse(
+            ok=False, provider=self.name, model=self.models[0], error=last_err or "Request failed."
+        )
 
 
 class CloudflareWorkersAIProvider:
@@ -163,15 +172,17 @@ class CloudflareWorkersAIProvider:
         self,
         api_token: str,
         account_id: str = "",
-        models: Optional[List[str]] = None,
+        models: list[str] | None = None,
         timeout: float = 20.0,
     ) -> None:
         self.name = "Cloudflare"
         self._api_token = (api_token or "").strip()
         self._account_id = (account_id or "").strip()
-        self.models = list(models or ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/zai-org/glm-4.7-flash"])
+        self.models = list(
+            models or ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/zai-org/glm-4.7-flash"]
+        )
         self.timeout = timeout
-        self._inner: Optional[OpenAICompatibleProvider] = None
+        self._inner: OpenAICompatibleProvider | None = None
 
     def is_configured(self) -> bool:
         return bool(self._api_token and not is_placeholder(self._api_token))
@@ -194,13 +205,15 @@ class CloudflareWorkersAIProvider:
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
     ) -> LLMResponse:
         if not self.is_configured():
-            return LLMResponse(ok=False, provider=self.name, error="Cloudflare token not configured.")
+            return LLMResponse(
+                ok=False, provider=self.name, error="Cloudflare token not configured."
+            )
         try:
             acc_id = await self._ensure_account_id()
         except Exception as exc:
@@ -213,13 +226,17 @@ class CloudflareWorkersAIProvider:
                 models=self.models,
                 timeout=self.timeout,
             )
-        return await self._inner.generate(messages=messages, tools=tools, max_tokens=max_tokens, temperature=temperature)
+        return await self._inner.generate(
+            messages=messages, tools=tools, max_tokens=max_tokens, temperature=temperature
+        )
 
 
 class GeminiProvider:
     """Google Gemini REST provider prioritizing gemini-2.5-flash with fast timeout."""
 
-    def __init__(self, api_key: str, models: Optional[List[str]] = None, timeout: float = 12.0) -> None:
+    def __init__(
+        self, api_key: str, models: list[str] | None = None, timeout: float = 12.0
+    ) -> None:
         self.name = "Gemini"
         self._api_key = (api_key or "").strip()
         self.models = list(models or ["gemini-2.5-flash", "gemini-flash-latest"])
@@ -230,8 +247,8 @@ class GeminiProvider:
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
     ) -> LLMResponse:
@@ -249,7 +266,7 @@ class GeminiProvider:
                 g_role = "model" if role == "assistant" else "user"
                 contents.append({"role": g_role, "parts": [{"text": content}]})
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "contents": contents,
             "generationConfig": {"maxOutputTokens": max_tokens, "temperature": temperature},
         }
@@ -266,24 +283,34 @@ class GeminiProvider:
                     latency_ms = (time.perf_counter() - t0) * 1000.0
                     if resp.status_code == 200:
                         data = resp.json()
-                        parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                        parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get(
+                            "parts"
+                        ) or []
                         text = " ".join(p.get("text", "") for p in parts if p.get("text")).strip()
-                        return LLMResponse(ok=True, text=text, provider=self.name, model=model, latency_ms=round(latency_ms, 1))
+                        return LLMResponse(
+                            ok=True,
+                            text=text,
+                            provider=self.name,
+                            model=model,
+                            latency_ms=round(latency_ms, 1),
+                        )
                     last_err = redact_secrets(f"HTTP {resp.status_code}: {resp.text[:160]}")
                     if resp.status_code == 429:
                         break
                 except Exception as exc:
                     last_err = redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
-        return LLMResponse(ok=False, provider=self.name, model=self.models[0], error=last_err or "Gemini failed.")
+        return LLMResponse(
+            ok=False, provider=self.name, model=self.models[0], error=last_err or "Gemini failed."
+        )
 
 
 class ProviderRouter:
     """Resilient fallback chain with circuit-breaker cooldowns and honest error reporting."""
 
-    def __init__(self, providers: List[LLMProvider], per_provider_timeout: float = 22.0) -> None:
+    def __init__(self, providers: list[LLMProvider], per_provider_timeout: float = 22.0) -> None:
         self.providers = list(providers)
         self.per_provider_timeout = per_provider_timeout
-        self._cooldowns: Dict[str, tuple[float, str]] = {}
+        self._cooldowns: dict[str, tuple[float, str]] = {}
 
     def _cooldown_seconds(self, error: str) -> float:
         low = (error or "").lower()
@@ -299,28 +326,30 @@ class ProviderRouter:
         entry = self._cooldowns.get(name)
         return bool(entry and time.time() < entry[0])
 
-    def health_summary(self) -> List[Dict[str, Any]]:
+    def health_summary(self) -> list[dict[str, Any]]:
         now = time.time()
         out = []
         for p in self.providers:
             cd = self._cooldowns.get(p.name)
             rem = max(0.0, cd[0] - now) if cd else 0.0
-            out.append({
-                "provider": p.name,
-                "configured": p.is_configured(),
-                "cooldown_remaining_s": round(rem, 1),
-                "last_error": cd[1] if (cd and rem > 0) else "",
-            })
+            out.append(
+                {
+                    "provider": p.name,
+                    "configured": p.is_configured(),
+                    "cooldown_remaining_s": round(rem, 1),
+                    "last_error": cd[1] if (cd and rem > 0) else "",
+                }
+            )
         return out
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
     ) -> LLMResponse:
-        attempts: List[str] = []
+        attempts: list[str] = []
         for provider in self.providers:
             if not provider.is_configured():
                 continue
@@ -330,13 +359,26 @@ class ProviderRouter:
                 continue
             try:
                 res = await asyncio.wait_for(
-                    provider.generate(messages=messages, tools=tools, max_tokens=max_tokens, temperature=temperature),
+                    provider.generate(
+                        messages=messages,
+                        tools=tools,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    ),
                     timeout=self.per_provider_timeout,
                 )
-            except asyncio.TimeoutError:
-                res = LLMResponse(ok=False, provider=provider.name, error=f"Timed out after {self.per_provider_timeout:.1f}s")
+            except TimeoutError:
+                res = LLMResponse(
+                    ok=False,
+                    provider=provider.name,
+                    error=f"Timed out after {self.per_provider_timeout:.1f}s",
+                )
             except Exception as exc:
-                res = LLMResponse(ok=False, provider=provider.name, error=redact_secrets(f"{type(exc).__name__}: {exc}")[:160])
+                res = LLMResponse(
+                    ok=False,
+                    provider=provider.name,
+                    error=redact_secrets(f"{type(exc).__name__}: {exc}")[:160],
+                )
 
             if res.ok:
                 self._cooldowns.pop(provider.name, None)
@@ -352,7 +394,10 @@ class ProviderRouter:
 
             err_short = (res.error or "unknown error").split("\n", 1)[0][:110]
             attempts.append(f"{provider.name}: {err_short}")
-            self._cooldowns[provider.name] = (time.time() + self._cooldown_seconds(res.error), err_short)
+            self._cooldowns[provider.name] = (
+                time.time() + self._cooldown_seconds(res.error),
+                err_short,
+            )
 
         detail = "; ".join(attempts) if attempts else "no configured providers available"
         return LLMResponse(
@@ -374,7 +419,7 @@ def build_default_router(config: SpidyConfig) -> ProviderRouter:
                 return v
         return ""
 
-    providers_by_key: Dict[str, LLMProvider] = {
+    providers_by_key: dict[str, LLMProvider] = {
         "groq": OpenAICompatibleProvider(
             name="Groq",
             api_key=_secret("GROQ_API_KEY"),

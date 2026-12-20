@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
-class IntentKind(str, Enum):
+class IntentKind(StrEnum):
     CHAT = "chat"
     MEMORY_RECALL = "memory_recall"
     SYSTEM_QUERY = "system_query"
@@ -22,20 +22,59 @@ class IntentResult:
 
 
 _MEMORY_CUES = (
-    "remember", "what did we", "what did i", "yesterday", "last week", "earlier",
-    "my preference", "what is my", "do you recall", "did we decide",
+    "remember",
+    "what did we",
+    "what did i",
+    "yesterday",
+    "last week",
+    "earlier",
+    "my preference",
+    "what is my",
+    "do you recall",
+    "did we decide",
 )
 _SYSTEM_CUES = (
-    "cpu", "ram", "memory usage", "disk", "storage", "battery", "what time", "what day",
-    "today's date", "todays date", "current date", "system status",
+    "cpu",
+    "ram",
+    "memory usage",
+    "disk",
+    "storage",
+    "battery",
+    "what time",
+    "what day",
+    "today's date",
+    "todays date",
+    "current date",
+    "system status",
 )
 _LIVE_CUES = (
-    "latest", "news", "today", "current", "standings", "score", "weather", "price",
-    "stock", "release", "who won", "search",
+    "latest",
+    "news",
+    "today",
+    "current",
+    "standings",
+    "score",
+    "weather",
+    "price",
+    "stock",
+    "release",
+    "who won",
+    "search",
 )
 _TASK_CUES = (
-    "open ", "launch ", "create ", "run ", "check my", "find my", "schedule ",
-    "send ", "summarize my", "list my", "set ", "update ", "delete ",
+    "open ",
+    "launch ",
+    "create ",
+    "run ",
+    "check my",
+    "find my",
+    "schedule ",
+    "send ",
+    "summarize my",
+    "list my",
+    "set ",
+    "update ",
+    "delete ",
 )
 
 

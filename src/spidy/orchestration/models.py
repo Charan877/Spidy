@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Dict, List
+from enum import StrEnum
+from typing import Any
 
 
-class StepStatus(str, Enum):
+class StepStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -21,14 +21,14 @@ class PlanStep:
     step_id: str
     description: str
     tool_name: str
-    arguments: Dict[str, Any] = field(default_factory=dict)
-    depends_on: List[str] = field(default_factory=list)
+    arguments: dict[str, Any] = field(default_factory=dict)
+    depends_on: list[str] = field(default_factory=list)
     status: StepStatus = StepStatus.PENDING
     verified: bool = False
     output: Any = None
     error: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "step_id": self.step_id,
             "description": self.description,
@@ -42,7 +42,7 @@ class PlanStep:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "PlanStep":
+    def from_dict(cls, data: dict[str, Any]) -> PlanStep:
         return cls(
             step_id=str(data["step_id"]),
             description=str(data.get("description") or ""),
@@ -60,8 +60,10 @@ class PlanStep:
 class TaskPlan:
     task_id: str
     objective: str
-    steps: List[PlanStep] = field(default_factory=list)
-    status: str = "pending"  # "pending" | "running" | "completed" | "partial" | "failed" | "cancelled"
+    steps: list[PlanStep] = field(default_factory=list)
+    status: str = (
+        "pending"  # "pending" | "running" | "completed" | "partial" | "failed" | "cancelled"
+    )
 
     def progress(self) -> float:
         if not self.steps:
@@ -69,5 +71,5 @@ class TaskPlan:
         done = sum(1 for s in self.steps if s.status in (StepStatus.COMPLETED, StepStatus.SKIPPED))
         return round(done / len(self.steps), 3)
 
-    def to_step_dicts(self) -> List[Dict[str, Any]]:
+    def to_step_dicts(self) -> list[dict[str, Any]]:
         return [s.to_dict() for s in self.steps]

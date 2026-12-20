@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from spidy.persistence.database import Database
 from spidy.persistence.memory_repo import MemoryRepository
@@ -14,7 +14,7 @@ class MemoryRejectedError(ValueError):
     """Raised when an attempt is made to persist sensitive credentials in memory."""
 
 
-def resolve_temporal_dates(query: str, today: Optional[date] = None) -> List[str]:
+def resolve_temporal_dates(query: str, today: date | None = None) -> list[str]:
     """Extract ISO date strings referenced by natural relative time phrases."""
     ref = today or date.today()
     low = (query or "").lower()
@@ -61,13 +61,13 @@ class MemoryService:
                 key=clean_key,
             )
 
-    def get_fact(self, key: str) -> Optional[Dict[str, Any]]:
+    def get_fact(self, key: str) -> dict[str, Any] | None:
         return self.repo.get_fact(key.strip().lower().replace(" ", "_"))
 
     def delete_fact(self, key: str) -> bool:
         return self.repo.delete_fact(key.strip().lower().replace(" ", "_"))
 
-    def list_facts(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def list_facts(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             rows = conn.execute(
                 "SELECT key, value_json, category, confidence, updated_at FROM memories "
@@ -75,15 +75,18 @@ class MemoryService:
                 (int(limit),),
             ).fetchall()
         import json
+
         out = []
         for r in rows:
-            out.append({
-                "key": r["key"],
-                "value": json.loads(r["value_json"]),
-                "category": r["category"],
-                "confidence": float(r["confidence"]),
-                "updated_at": float(r["updated_at"]),
-            })
+            out.append(
+                {
+                    "key": r["key"],
+                    "value": json.loads(r["value_json"]),
+                    "category": r["category"],
+                    "confidence": float(r["confidence"]),
+                    "updated_at": float(r["updated_at"]),
+                }
+            )
         return out
 
     def record_event(
@@ -92,15 +95,17 @@ class MemoryService:
         kind: str = "discussion",
         key: str = "",
         source_session: str = "",
-        event_date: Optional[str] = None,
-    ) -> Optional[int]:
-        """Record an episodic event, redacting secrets and superseding older entries with the same key."""
+        event_date: str | None = None,
+    ) -> int | None:
+        """Record an episodic event, redacting secrets and superseding older entries."""
         text = (content or "").strip()
         if not text:
             return None
         safe_text = redact_secrets(text)
         if contains_secret(text):
-            raise MemoryRejectedError("Refusing to store detected secret or token in episodic memory.")
+            raise MemoryRejectedError(
+                "Refusing to store detected secret or token in episodic memory."
+            )
         day = event_date or date.today().isoformat()
         clean_key = key.strip().lower().replace(" ", "_")
 
@@ -109,21 +114,25 @@ class MemoryService:
             supersedes_id = None
             if clean_key:
                 prev = conn.execute(
-                    "SELECT id FROM memory_events WHERE key = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                    "SELECT id FROM memory_events WHERE key = ? AND status = 'active' "
+                    "ORDER BY id DESC LIMIT 1",
                     (clean_key,),
                 ).fetchone()
                 if prev:
                     supersedes_id = int(prev["id"])
                     conn.execute(
-                        "UPDATE memory_events SET status = 'superseded' WHERE key = ? AND status = 'active'",
+                        "UPDATE memory_events SET status = 'superseded' "
+                        "WHERE key = ? AND status = 'active'",
                         (clean_key,),
                     )
             import time
+
             now = time.time()
             cur = conn.execute(
                 """
                 INSERT INTO memory_events
-                    (kind, key, content, event_date, created_at, updated_at, source_session, status, supersedes_id)
+                    (kind, key, content, event_date, created_at,
+                     updated_at, source_session, status, supersedes_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)
                 """,
                 (kind, clean_key, safe_text, day, now, now, source_session, supersedes_id),
@@ -134,21 +143,23 @@ class MemoryService:
         self,
         query: str = "",
         limit: int = 12,
-        today: Optional[date] = None,
-    ) -> List[Dict[str, Any]]:
+        today: date | None = None,
+    ) -> list[dict[str, Any]]:
         """Retrieve active episodic events filtered by relative date or keyword match."""
         target_dates = resolve_temporal_dates(query, today=today)
         with self.db.transaction() as conn:
             if target_dates:
                 placeholders = ",".join("?" for _ in target_dates)
                 rows = conn.execute(
-                    f"SELECT * FROM memory_events WHERE status = 'active' AND event_date IN ({placeholders}) "
+                    "SELECT * FROM memory_events "
+                    f"WHERE status = 'active' AND event_date IN ({placeholders}) "
                     "ORDER BY event_date DESC, id DESC LIMIT ?",
                     (*target_dates, int(limit)),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM memory_events WHERE status = 'active' ORDER BY event_date DESC, id DESC LIMIT ?",
+                    "SELECT * FROM memory_events WHERE status = 'active' "
+                    "ORDER BY event_date DESC, id DESC LIMIT ?",
                     (max(int(limit) * 3, 30),),
                 ).fetchall()
         items = [dict(r) for r in rows]
@@ -171,14 +182,14 @@ class MemoryService:
         query: str,
         max_facts: int = 10,
         max_events: int = 6,
-        today: Optional[date] = None,
+        today: date | None = None,
     ) -> str:
         """Build a concise, secret-free context block for LLM system prompting."""
         facts = self.list_facts(limit=max_facts)
         events = self.recall_events(query=query, limit=max_events, today=today)
         if not facts and not events:
             return ""
-        lines: List[str] = ["Relevant persistent memory:"]
+        lines: list[str] = ["Relevant persistent memory:"]
         if facts:
             for f in facts:
                 lines.append(f"- {f['key']}: {f['value']}")

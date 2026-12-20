@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict
 
 
-def read_env_file(env_path: Path) -> Dict[str, str]:
+def read_env_file(env_path: Path) -> dict[str, str]:
     """Parse KEY=VALUE entries from a .env file safely."""
-    out: Dict[str, str] = {}
+    out: dict[str, str] = {}
     if not env_path.exists() or not env_path.is_file():
         return out
     try:

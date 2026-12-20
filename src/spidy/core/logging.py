@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 from spidy.security.redaction import redact_secrets
 
@@ -26,7 +25,7 @@ class _RedactingFilter(logging.Filter):
         return True
 
 
-def configure_logging(log_dir: Optional[Path] = None, level: int = logging.INFO) -> logging.Logger:
+def configure_logging(log_dir: Path | None = None, level: int = logging.INFO) -> logging.Logger:
     root = logging.getLogger("spidy")
     root.setLevel(level)
     if not any(isinstance(f, _RedactingFilter) for f in root.filters):

@@ -6,7 +6,6 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 from spidy.security.env_loader import read_env_file
 
@@ -40,7 +39,7 @@ def _parse_bool(value: object, default: bool = False) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
-def load_config(project_root: Optional[Path] = None) -> SpidyConfig:
+def load_config(project_root: Path | None = None) -> SpidyConfig:
     """Load configuration from config/config.json, .env, and process environment."""
     root = Path(project_root).resolve() if project_root else Path(__file__).resolve().parents[3]
     env_vars = read_env_file(root / ".env")

@@ -26,7 +26,9 @@ from spidy.security import (
 def test_config_reads_env_and_json_safely(tmp_path: Path):
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "config.json").write_text(
-        json.dumps({"llm_provider": "openrouter", "ipc_port": 9123, "startup_greeting_enabled": True}),
+        json.dumps(
+            {"llm_provider": "openrouter", "ipc_port": 9123, "startup_greeting_enabled": True}
+        ),
         encoding="utf-8",
     )
     (tmp_path / ".env").write_text(
@@ -98,12 +100,16 @@ def test_persistence_repositories_and_cascade(tmp_path: Path):
     assert mem.get_fact("editor") is None
 
     tasks = TaskRepository(db)
-    tasks.save_checkpoint("t1", "Inspect calendar", "running", progress=0.5, steps=[{"id": 1, "done": True}])
+    tasks.save_checkpoint(
+        "t1", "Inspect calendar", "running", progress=0.5, steps=[{"id": 1, "done": True}]
+    )
     cp = tasks.get_checkpoint("t1")
     assert cp is not None and cp["progress"] == 0.5 and cp["steps"][0]["done"] is True
 
     accts = AccountRepository(db)
-    accts.upsert_account("u1", "work@example.com", label="work", is_default=True, granted_scopes=["openid"])
+    accts.upsert_account(
+        "u1", "work@example.com", label="work", is_default=True, granted_scopes=["openid"]
+    )
     accts.set_binding("gmail", "u1")
     assert accts.list_bindings() == {"gmail": "u1"}
     assert accts.delete_account("u1") is True

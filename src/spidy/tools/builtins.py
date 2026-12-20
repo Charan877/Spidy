@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime
-from typing import Any, Dict
 
 import psutil
 
@@ -21,7 +20,11 @@ def register_core_tools(registry: ToolRegistry, memory: MemoryService) -> None:
             tool_name="get_current_datetime",
             ok=True,
             verified=True,
-            output={"iso": now.isoformat(), "date": now.date().isoformat(), "weekday": now.strftime("%A")},
+            output={
+                "iso": now.isoformat(),
+                "date": now.date().isoformat(),
+                "weekday": now.strftime("%A"),
+            },
             message=f"It is {now.strftime('%A, %B %d, %Y at %I:%M %p')}.",
         )
 
@@ -36,11 +39,14 @@ def register_core_tools(registry: ToolRegistry, memory: MemoryService) -> None:
             output={
                 "cpu_percent": round(cpu, 1),
                 "ram_percent": round(mem.percent, 1),
-                "ram_used_gb": round(mem.used / (1024 ** 3), 2),
-                "ram_total_gb": round(mem.total / (1024 ** 3), 2),
-                "disk_free_gb": round(disk.free / (1024 ** 3), 2),
+                "ram_used_gb": round(mem.used / (1024**3), 2),
+                "ram_total_gb": round(mem.total / (1024**3), 2),
+                "disk_free_gb": round(disk.free / (1024**3), 2),
             },
-            message=f"CPU {cpu:.1f}%, RAM {mem.percent:.1f}%, Disk free {disk.free / (1024 ** 3):.1f} GB.",
+            message=(
+                f"CPU {cpu:.1f}%, RAM {mem.percent:.1f}%, "
+                f"Disk free {disk.free / (1024**3):.1f} GB."
+            ),
         )
 
     def _remember_fact(key: str, value: str, category: str = "user_facts") -> ToolResult:
@@ -68,38 +74,52 @@ def register_core_tools(registry: ToolRegistry, memory: MemoryService) -> None:
             message=f"Retrieved {len(facts)} fact(s) and {len(events)} recent event(s).",
         )
 
-    registry.register(ToolSpec(
-        name="get_current_datetime",
-        description="Get the current local date, day of week, and time from the host clock.",
-        parameters={},
-        risk=RiskLevel.LOW,
-        handler=_current_datetime,
-    ))
-    registry.register(ToolSpec(
-        name="get_system_summary",
-        description="Read current CPU, RAM, and disk free space statistics.",
-        parameters={},
-        risk=RiskLevel.LOW,
-        handler=_system_summary,
-    ))
-    registry.register(ToolSpec(
-        name="remember_fact",
-        description="Store a non-secret user preference or fact in persistent memory.",
-        parameters={
-            "key": {"type": "string", "description": "Short key such as 'preferred_editor'."},
-            "value": {"type": "string", "description": "Value to remember (never store secrets)."},
-            "category": {"type": "string", "description": "Optional category name."},
-        },
-        required=["key", "value"],
-        risk=RiskLevel.LOW,
-        handler=_remember_fact,
-    ))
-    registry.register(ToolSpec(
-        name="recall_memory",
-        description="Search persistent facts and episodic events, supporting relative dates like 'yesterday'.",
-        parameters={
-            "query": {"type": "string", "description": "Keyword or relative time phrase."},
-        },
-        risk=RiskLevel.LOW,
-        handler=_recall_memory,
-    ))
+    registry.register(
+        ToolSpec(
+            name="get_current_datetime",
+            description="Get the current local date, day of week, and time from the host clock.",
+            parameters={},
+            risk=RiskLevel.LOW,
+            handler=_current_datetime,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="get_system_summary",
+            description="Read current CPU, RAM, and disk free space statistics.",
+            parameters={},
+            risk=RiskLevel.LOW,
+            handler=_system_summary,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="remember_fact",
+            description="Store a non-secret user preference or fact in persistent memory.",
+            parameters={
+                "key": {"type": "string", "description": "Short key such as 'preferred_editor'."},
+                "value": {
+                    "type": "string",
+                    "description": "Value to remember (never store secrets).",
+                },
+                "category": {"type": "string", "description": "Optional category name."},
+            },
+            required=["key", "value"],
+            risk=RiskLevel.LOW,
+            handler=_remember_fact,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="recall_memory",
+            description=(
+                "Search persistent facts and episodic events, "
+                "supporting relative dates like 'yesterday'."
+            ),
+            parameters={
+                "query": {"type": "string", "description": "Keyword or relative time phrase."},
+            },
+            risk=RiskLevel.LOW,
+            handler=_recall_memory,
+        )
+    )

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
-class InteractionBackend(str, Enum):
+class InteractionBackend(StrEnum):
     BROWSER_DOM = "browser_dom"
     WINDOWS_UIA = "windows_uia"
     VISION_OCR = "vision_ocr"
@@ -24,7 +24,9 @@ class ActionOutcome:
     detail: str = ""
 
 
-def select_strategy(is_browser: bool, uia_available: bool, has_visual_target: bool) -> InteractionBackend:
+def select_strategy(
+    is_browser: bool, uia_available: bool, has_visual_target: bool
+) -> InteractionBackend:
     """Prefer deterministic DOM/UIA before OCR or raw mouse/keyboard fallback."""
     if is_browser:
         return InteractionBackend.BROWSER_DOM

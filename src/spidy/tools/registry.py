@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Protocol
+from enum import StrEnum
+from typing import Any, Protocol
 
 
-class RiskLevel(str, Enum):
+class RiskLevel(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -33,8 +34,7 @@ class ToolResult:
 class ApprovalGate(Protocol):
     """Authority consulted before executing MEDIUM+ risk tools."""
 
-    async def approve(self, tool_name: str, risk: RiskLevel, arguments: Dict[str, Any]) -> bool:
-        ...
+    async def approve(self, tool_name: str, risk: RiskLevel, arguments: dict[str, Any]) -> bool: ...
 
 
 ToolHandler = Callable[..., Any]
@@ -44,13 +44,13 @@ ToolHandler = Callable[..., Any]
 class ToolSpec:
     name: str
     description: str
-    parameters: Dict[str, Any]
-    required: List[str] = field(default_factory=list)
+    parameters: dict[str, Any]
+    required: list[str] = field(default_factory=list)
     risk: RiskLevel = RiskLevel.LOW
     handler: ToolHandler = field(default=lambda **_: None)
     timeout_seconds: float = 20.0
 
-    def to_openai_schema(self) -> Dict[str, Any]:
+    def to_openai_schema(self) -> dict[str, Any]:
         return {
             "type": "function",
             "function": {
@@ -68,8 +68,8 @@ class ToolSpec:
 class ToolRegistry:
     """Registers, validates, gates, and executes tools with error & timeout isolation."""
 
-    def __init__(self, approval_gate: Optional[ApprovalGate] = None) -> None:
-        self._tools: Dict[str, ToolSpec] = {}
+    def __init__(self, approval_gate: ApprovalGate | None = None) -> None:
+        self._tools: dict[str, ToolSpec] = {}
         self.approval_gate = approval_gate
 
     def register(self, spec: ToolSpec) -> None:
@@ -77,17 +77,21 @@ class ToolRegistry:
             raise ValueError("Tool name cannot be empty.")
         self._tools[spec.name.strip()] = spec
 
-    def get(self, name: str) -> Optional[ToolSpec]:
+    def get(self, name: str) -> ToolSpec | None:
         return self._tools.get(name)
 
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         return sorted(self._tools.keys())
 
-    def schemas(self, names: Optional[List[str]] = None) -> List[Dict[str, Any]]:
-        selected = [self._tools[n] for n in names if n in self._tools] if names else list(self._tools.values())
+    def schemas(self, names: list[str] | None = None) -> list[dict[str, Any]]:
+        selected = (
+            [self._tools[n] for n in names if n in self._tools]
+            if names
+            else list(self._tools.values())
+        )
         return [t.to_openai_schema() for t in selected]
 
-    async def execute(self, name: str, arguments: Optional[Dict[str, Any]] = None) -> ToolResult:
+    async def execute(self, name: str, arguments: dict[str, Any] | None = None) -> ToolResult:
         spec = self._tools.get(name)
         if spec is None:
             return ToolResult(
@@ -118,7 +122,10 @@ class ToolRegistry:
                     attempted=False,
                     verified=False,
                     denied=True,
-                    error=f"Action '{name}' requires explicit approval ({spec.risk.value}), but no approval gate is attached.",
+                    error=(
+                        f"Action '{name}' requires explicit approval ({spec.risk.value}), "
+                        "but no approval gate is attached."
+                    ),
                 )
             approved = await self.approval_gate.approve(name, spec.risk, args)
             if not approved:
@@ -137,8 +144,10 @@ class ToolRegistry:
             if inspect.isawaitable(call):
                 res = await asyncio.wait_for(call, timeout=spec.timeout_seconds)
             else:
-                res = await asyncio.wait_for(asyncio.to_thread(lambda: call), timeout=spec.timeout_seconds)
-        except asyncio.TimeoutError:
+                res = await asyncio.wait_for(
+                    asyncio.to_thread(lambda: call), timeout=spec.timeout_seconds
+                )
+        except TimeoutError:
             return ToolResult(
                 tool_name=name,
                 ok=False,

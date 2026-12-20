@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Dict, List, Optional
 
 from spidy.core.events import EventBus
 from spidy.core.state import AppState
@@ -21,8 +20,8 @@ class TaskExecutor:
         self,
         tools: ToolRegistry,
         task_repo: TaskRepository,
-        event_bus: Optional[EventBus] = None,
-        state: Optional[AppState] = None,
+        event_bus: EventBus | None = None,
+        state: AppState | None = None,
         max_concurrency: int = 4,
     ) -> None:
         self.tools = tools
@@ -30,7 +29,7 @@ class TaskExecutor:
         self.event_bus = event_bus or EventBus()
         self.state = state or AppState()
         self.max_concurrency = max(1, int(max_concurrency))
-        self._cancel_events: Dict[str, asyncio.Event] = {}
+        self._cancel_events: dict[str, asyncio.Event] = {}
 
     def cancel(self, task_id: str) -> bool:
         """Cooperatively request cancellation of a running task."""
@@ -40,7 +39,7 @@ class TaskExecutor:
         ev.set()
         return True
 
-    def load_plan(self, task_id: str) -> Optional[TaskPlan]:
+    def load_plan(self, task_id: str) -> TaskPlan | None:
         """Rehydrate a TaskPlan and its step states from SQLite checkpoint."""
         cp = self.task_repo.get_checkpoint(task_id)
         if not cp:
@@ -62,7 +61,7 @@ class TaskExecutor:
         self._checkpoint(plan)
         self._update_active_count(1)
 
-        step_map: Dict[str, PlanStep] = {s.step_id: s for s in plan.steps}
+        step_map: dict[str, PlanStep] = {s.step_id: s for s in plan.steps}
         sem = asyncio.Semaphore(self.max_concurrency)
 
         async def _run_step(step: PlanStep) -> None:
@@ -106,15 +105,19 @@ class TaskExecutor:
                     if s.status != StepStatus.PENDING:
                         continue
                     dep_statuses = [step_map[d].status for d in s.depends_on]
-                    if any(ds in (StepStatus.FAILED, StepStatus.SKIPPED, StepStatus.CANCELLED) for ds in dep_statuses):
+                    if any(
+                        ds in (StepStatus.FAILED, StepStatus.SKIPPED, StepStatus.CANCELLED)
+                        for ds in dep_statuses
+                    ):
                         s.status = StepStatus.SKIPPED
                         s.error = "Skipped because a prerequisite step did not complete."
                         changed = True
                 if changed:
                     self._checkpoint(plan)
 
-                ready: List[PlanStep] = [
-                    s for s in plan.steps
+                ready: list[PlanStep] = [
+                    s
+                    for s in plan.steps
                     if s.status == StepStatus.PENDING
                     and all(step_map[d].status == StepStatus.COMPLETED for d in s.depends_on)
                 ]
@@ -149,13 +152,16 @@ class TaskExecutor:
         )
 
     def _emit_progress(self, plan: TaskPlan, active_step_id: str) -> None:
-        self.event_bus.publish("task.progress", {
-            "task_id": plan.task_id,
-            "objective": plan.objective,
-            "status": plan.status,
-            "progress": plan.progress(),
-            "active_step_id": active_step_id,
-        })
+        self.event_bus.publish(
+            "task.progress",
+            {
+                "task_id": plan.task_id,
+                "objective": plan.objective,
+                "status": plan.status,
+                "progress": plan.progress(),
+                "active_step_id": active_step_id,
+            },
+        )
 
     def _update_active_count(self, delta: int) -> None:
         cur = self.state.snapshot().active_task_count

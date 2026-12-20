@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import httpx
 
@@ -22,10 +22,10 @@ class GoogleCalendarService:
 
     async def list_upcoming_events(
         self,
-        account_hint: Optional[str] = None,
+        account_hint: str | None = None,
         days: int = 7,
         max_results: int = 10,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         res = self.hub.resolve_account("calendar", hint=account_hint)
         if res.ambiguous or not res.account:
             return {"ok": False, "ambiguous": res.ambiguous, "message": res.message, "events": []}
@@ -34,7 +34,7 @@ class GoogleCalendarService:
         except Exception as exc:
             return {"ok": False, "message": str(exc), "events": []}
 
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         params = {
             "singleEvents": "true",
             "orderBy": "startTime",
@@ -49,16 +49,31 @@ class GoogleCalendarService:
                 params=params,
             )
         if resp.status_code != 200:
-            return {"ok": False, "message": f"Calendar API returned HTTP {resp.status_code}.", "events": []}
-        events: List[Dict[str, str]] = []
+            return {
+                "ok": False,
+                "message": f"Calendar API returned HTTP {resp.status_code}.",
+                "events": [],
+            }
+        events: list[dict[str, str]] = []
         for ev in resp.json().get("items") or []:
-            events.append({
-                "id": ev.get("id", ""),
-                "title": ev.get("summary") or "(No title)",
-                "start": (ev.get("start") or {}).get("dateTime") or (ev.get("start") or {}).get("date") or "",
-                "end": (ev.get("end") or {}).get("dateTime") or (ev.get("end") or {}).get("date") or "",
-            })
-        return {"ok": True, "account": res.account.to_public_dict(), "events": events, "count": len(events)}
+            events.append(
+                {
+                    "id": ev.get("id", ""),
+                    "title": ev.get("summary") or "(No title)",
+                    "start": (ev.get("start") or {}).get("dateTime")
+                    or (ev.get("start") or {}).get("date")
+                    or "",
+                    "end": (ev.get("end") or {}).get("dateTime")
+                    or (ev.get("end") or {}).get("date")
+                    or "",
+                }
+            )
+        return {
+            "ok": True,
+            "account": res.account.to_public_dict(),
+            "events": events,
+            "count": len(events),
+        }
 
 
 class GmailService:
@@ -71,9 +86,9 @@ class GmailService:
     async def search_messages(
         self,
         query: str = "",
-        account_hint: Optional[str] = None,
+        account_hint: str | None = None,
         max_results: int = 10,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         res = self.hub.resolve_account("gmail", hint=account_hint)
         if res.ambiguous or not res.account:
             return {"ok": False, "ambiguous": res.ambiguous, "message": res.message, "messages": []}
@@ -83,15 +98,19 @@ class GmailService:
             return {"ok": False, "message": str(exc), "messages": []}
 
         headers = {"Authorization": f"Bearer {token}"}
-        params: Dict[str, Any] = {"maxResults": max(1, min(max_results, 25))}
+        params: dict[str, Any] = {"maxResults": max(1, min(max_results, 25))}
         if query.strip():
             params["q"] = query.strip()
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.get(f"{self.BASE_URL}/messages", headers=headers, params=params)
             if resp.status_code != 200:
-                return {"ok": False, "message": f"Gmail API returned HTTP {resp.status_code}.", "messages": []}
-            messages: List[Dict[str, str]] = []
+                return {
+                    "ok": False,
+                    "message": f"Gmail API returned HTTP {resp.status_code}.",
+                    "messages": [],
+                }
+            messages: list[dict[str, str]] = []
             for item in (resp.json().get("messages") or [])[:max_results]:
                 mid = item.get("id")
                 if not mid:
@@ -104,12 +123,22 @@ class GmailService:
                 if detail.status_code != 200:
                     continue
                 d = detail.json()
-                hdrs = {h.get("name", "").lower(): h.get("value", "") for h in (d.get("payload") or {}).get("headers") or []}
-                messages.append({
-                    "id": mid,
-                    "subject": hdrs.get("subject", "(No subject)"),
-                    "from": hdrs.get("from", ""),
-                    "date": hdrs.get("date", ""),
-                    "snippet": d.get("snippet", ""),
-                })
-        return {"ok": True, "account": res.account.to_public_dict(), "messages": messages, "count": len(messages)}
+                hdrs = {
+                    h.get("name", "").lower(): h.get("value", "")
+                    for h in (d.get("payload") or {}).get("headers") or []
+                }
+                messages.append(
+                    {
+                        "id": mid,
+                        "subject": hdrs.get("subject", "(No subject)"),
+                        "from": hdrs.get("from", ""),
+                        "date": hdrs.get("date", ""),
+                        "snippet": d.get("snippet", ""),
+                    }
+                )
+        return {
+            "ok": True,
+            "account": res.account.to_public_dict(),
+            "messages": messages,
+            "count": len(messages),
+        }

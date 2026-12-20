@@ -10,7 +10,7 @@ from .models import (
     TokenBundle,
 )
 from .oauth import GoogleOAuthClient, OAuthError
-from .services import GoogleCalendarService, GmailService
+from .services import GmailService, GoogleCalendarService
 from .token_store import DPAPITokenStore
 from .tools import register_google_tools
 

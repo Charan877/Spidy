@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from spidy.core.events import EventBus
 from spidy.core.state import AppState, CompanionMood
 from spidy.memory.service import MemoryRejectedError, MemoryService
+from spidy.persistence.conversation_repo import ConversationRepository
+from spidy.security.redaction import redact_secrets
 from spidy.tools.registry import ToolRegistry, ToolResult
 
 from .intent import classify_intent
@@ -28,20 +31,22 @@ class ConversationTurnResult:
     provider: str = ""
     model: str = ""
     intent: str = "chat"
-    tools_used: List[ToolResult] = field(default_factory=list)
+    tools_used: list[ToolResult] = field(default_factory=list)
     error: str = ""
+    cancelled: bool = False
 
 
 class ConversationEngine:
-    """Runs bounded tool-calling turns with persistent memory and state transitions."""
+    """Runs bounded tool-calling turns with persistent memory, history, and state transitions."""
 
     def __init__(
         self,
         router: ProviderRouter,
         memory: MemoryService,
         tools: ToolRegistry,
-        event_bus: Optional[EventBus] = None,
-        state: Optional[AppState] = None,
+        event_bus: EventBus | None = None,
+        state: AppState | None = None,
+        history_repo: ConversationRepository | None = None,
         max_tool_steps: int = 5,
     ) -> None:
         self.router = router
@@ -49,20 +54,36 @@ class ConversationEngine:
         self.tools = tools
         self.event_bus = event_bus or EventBus()
         self.state = state or AppState()
+        self.history_repo = history_repo
         self.max_tool_steps = max_tool_steps
-        self._history: List[Dict[str, Any]] = []
+        self._history: list[dict[str, Any]] = []
 
-    def clear_history(self) -> None:
+    def load_history(self, session_id: str = "default", limit: int = 20) -> list[dict[str, Any]]:
+        """Hydrate in-memory context from persisted conversation messages."""
+        if self.history_repo is None:
+            return list(self._history)
+        rows = self.history_repo.list_recent(session_id=session_id, limit=limit)
+        self._history = [{"role": r["role"], "content": r["content"]} for r in rows]
+        return rows
+
+    def clear_history(self, session_id: str = "default") -> None:
         self._history.clear()
+        if self.history_repo is not None:
+            self.history_repo.clear(session_id=session_id)
 
     async def respond(
         self,
         user_text: str,
         session_id: str = "default",
+        cancel_check: Callable[[], bool] | None = None,
     ) -> ConversationTurnResult:
         text = (user_text or "").strip()
         if not text:
             return ConversationTurnResult(ok=False, reply="", error="Empty message.")
+
+        if cancel_check and cancel_check():
+            self._set_mood(CompanionMood.IDLE, "cancelled")
+            return ConversationTurnResult(ok=False, reply="", error="Cancelled.", cancelled=True)
 
         intent = classify_intent(text)
         self._set_mood(CompanionMood.THINKING, intent.kind.value)
@@ -73,25 +94,33 @@ class ConversationEngine:
             if mem_block:
                 system_parts.append(mem_block)
 
-        messages: List[Dict[str, Any]] = [{"role": "system", "content": "\n\n".join(system_parts)}]
+        messages: list[dict[str, Any]] = [{"role": "system", "content": "\n\n".join(system_parts)}]
         messages.extend(self._history[-10:])
         messages.append({"role": "user", "content": text})
 
         tool_schemas = self.tools.schemas() if intent.needs_tools else None
-        tools_used: List[ToolResult] = []
+        tools_used: list[ToolResult] = []
         seen_calls: set[str] = set()
         last_resp = LLMResponse(ok=False, error="No response generated.")
 
         for _step in range(self.max_tool_steps):
-            last_resp = await self.router.generate(messages=messages, tools=tool_schemas)
-            if not last_resp.ok:
-                break
+            if cancel_check and cancel_check():
+                self._set_mood(CompanionMood.IDLE, "cancelled")
+                return ConversationTurnResult(
+                    ok=False,
+                    reply="",
+                    intent=intent.kind.value,
+                    tools_used=tools_used,
+                    error="Cancelled.",
+                    cancelled=True,
+                )
 
-            if not last_resp.tool_calls:
+            last_resp = await self.router.generate(messages=messages, tools=tool_schemas)
+            if not last_resp.ok or not last_resp.tool_calls:
                 break
 
             self._set_mood(CompanionMood.WORKING, "executing_tools")
-            assistant_msg: Dict[str, Any] = {
+            assistant_msg: dict[str, Any] = {
                 "role": "assistant",
                 "content": last_resp.text or "",
                 "tool_calls": [
@@ -106,6 +135,16 @@ class ConversationEngine:
             messages.append(assistant_msg)
 
             for i, tc in enumerate(last_resp.tool_calls):
+                if cancel_check and cancel_check():
+                    self._set_mood(CompanionMood.IDLE, "cancelled")
+                    return ConversationTurnResult(
+                        ok=False,
+                        reply="",
+                        intent=intent.kind.value,
+                        tools_used=tools_used,
+                        error="Cancelled.",
+                        cancelled=True,
+                    )
                 sig = f"{tc.name}:{json.dumps(tc.arguments, sort_keys=True)}"
                 if sig in seen_calls:
                     result = ToolResult(
@@ -119,18 +158,23 @@ class ConversationEngine:
                     seen_calls.add(sig)
                     result = await self.tools.execute(tc.name, tc.arguments)
                 tools_used.append(result)
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tc.call_id or f"call_{i}",
-                    "content": json.dumps({
-                        "ok": result.ok,
-                        "verified": result.verified,
-                        "denied": result.denied,
-                        "message": result.message,
-                        "output": result.output,
-                        "error": result.error,
-                    }, default=str),
-                })
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.call_id or f"call_{i}",
+                        "content": json.dumps(
+                            {
+                                "ok": result.ok,
+                                "verified": result.verified,
+                                "denied": result.denied,
+                                "message": result.message,
+                                "output": result.output,
+                                "error": result.error,
+                            },
+                            default=str,
+                        ),
+                    }
+                )
 
         if not last_resp.ok:
             self._set_mood(CompanionMood.ALERT, "provider_error")
@@ -145,8 +189,20 @@ class ConversationEngine:
             )
 
         reply = last_resp.text or (tools_used[-1].message if tools_used else "")
-        self._history.append({"role": "user", "content": text})
-        self._history.append({"role": "assistant", "content": reply})
+        safe_user = redact_secrets(text)
+        safe_reply = redact_secrets(reply)
+        self._history.append({"role": "user", "content": safe_user})
+        self._history.append({"role": "assistant", "content": safe_reply})
+
+        if self.history_repo is not None:
+            self.history_repo.append("user", safe_user, session_id=session_id)
+            self.history_repo.append(
+                "assistant",
+                safe_reply,
+                session_id=session_id,
+                provider=last_resp.provider,
+                model=last_resp.model,
+            )
 
         try:
             self.memory.record_event(
@@ -155,7 +211,6 @@ class ConversationEngine:
                 source_session=session_id,
             )
         except MemoryRejectedError:
-            # Never leak sensitive user inputs into persistent episodic memory.
             pass
 
         self._set_mood(CompanionMood.IDLE, "completed")

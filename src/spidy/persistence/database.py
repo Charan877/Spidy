@@ -5,8 +5,8 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import threading
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS memories (
@@ -64,6 +64,18 @@ CREATE TABLE IF NOT EXISTS google_service_bindings (
     updated_at REAL NOT NULL,
     FOREIGN KEY(account_id) REFERENCES google_accounts(account_id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS conversation_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL DEFAULT 'default',
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_conv_messages_session ON conversation_messages(session_id, id);
 """
 
 

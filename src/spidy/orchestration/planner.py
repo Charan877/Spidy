@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 from .models import PlanStep, TaskPlan
 
 
@@ -17,15 +15,15 @@ def validate_plan(plan: TaskPlan) -> TaskPlan:
     if len(ids) != len(set(ids)):
         raise InvalidPlanError("TaskPlan contains duplicate step_id values.")
 
-    step_map: Dict[str, PlanStep] = {s.step_id: s for s in plan.steps}
+    step_map: dict[str, PlanStep] = {s.step_id: s for s in plan.steps}
     for step in plan.steps:
         for dep in step.depends_on:
             if dep not in step_map:
                 raise InvalidPlanError(f"Step '{step.step_id}' depends on unknown step '{dep}'.")
 
     # Kahn's topological sort for deterministic cycle detection
-    in_deg: Dict[str, int] = {s.step_id: len(s.depends_on) for s in plan.steps}
-    dependents: Dict[str, List[str]] = {s.step_id: [] for s in plan.steps}
+    in_deg: dict[str, int] = {s.step_id: len(s.depends_on) for s in plan.steps}
+    dependents: dict[str, list[str]] = {s.step_id: [] for s in plan.steps}
     for step in plan.steps:
         for dep in step.depends_on:
             dependents[dep].append(step.step_id)

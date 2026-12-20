@@ -5,11 +5,10 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field, replace
-from enum import Enum
-from typing import Dict
+from enum import StrEnum
 
 
-class CompanionMood(str, Enum):
+class CompanionMood(StrEnum):
     IDLE = "idle"
     LISTENING = "listening"
     THINKING = "thinking"
@@ -30,7 +29,7 @@ class StateSnapshot:
     computer_control_ready: bool = False
     updated_at: float = field(default_factory=time.time)
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "mood": self.mood.value,
             "active_task_count": self.active_task_count,

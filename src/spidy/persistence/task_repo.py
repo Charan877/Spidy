@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .database import Database
 
@@ -19,7 +19,7 @@ class TaskRepository:
         objective: str,
         status: str,
         progress: float = 0.0,
-        steps: Optional[List[Dict[str, Any]]] = None,
+        steps: list[dict[str, Any]] | None = None,
         error: str = "",
     ) -> None:
         now = time.time()
@@ -28,7 +28,8 @@ class TaskRepository:
             conn.execute(
                 """
                 INSERT INTO task_checkpoints
-                    (task_id, objective, status, progress, steps_json, error, created_at, updated_at)
+                    (task_id, objective, status, progress,
+                     steps_json, error, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(task_id) DO UPDATE SET
                     objective = excluded.objective,
@@ -41,7 +42,7 @@ class TaskRepository:
                 (task_id, objective, status, float(progress), steps_json, error, now, now),
             )
 
-    def get_checkpoint(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get_checkpoint(self, task_id: str) -> dict[str, Any] | None:
         with self.db.transaction() as conn:
             row = conn.execute(
                 "SELECT * FROM task_checkpoints WHERE task_id = ?", (task_id,)

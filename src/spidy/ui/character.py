@@ -84,7 +84,9 @@ class SpidyCharacterWidget(QWidget):
         for sign in (-1.0, 1.0):
             ex = cx + sign * eye_dx + gaze_x
             ey = head_y - r * 0.05 + gaze_y
-            p.drawRoundedRect(QRectF(ex - eye_w * 0.5, ey - eye_h * 0.5, eye_w, eye_h), eye_w * 0.5, eye_w * 0.5)
+            p.drawRoundedRect(
+                QRectF(ex - eye_w * 0.5, ey - eye_h * 0.5, eye_w, eye_h), eye_w * 0.5, eye_w * 0.5
+            )
             # Subtle catchlight
             p.setBrush(QColor(255, 255, 255, 210))
             p.drawEllipse(QPointF(ex - eye_w * 0.16, ey - eye_h * 0.22), eye_w * 0.18, eye_w * 0.18)

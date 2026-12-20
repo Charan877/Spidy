@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .database import Database
 
@@ -22,7 +22,7 @@ class AccountRepository:
         display_name: str = "",
         label: str = "",
         is_default: bool = False,
-        granted_scopes: Optional[List[str]] = None,
+        granted_scopes: list[str] | None = None,
         status: str = "connected",
         last_error: str = "",
     ) -> None:
@@ -60,7 +60,7 @@ class AccountRepository:
                 ),
             )
 
-    def list_accounts(self) -> List[Dict[str, Any]]:
+    def list_accounts(self) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             rows = conn.execute(
                 "SELECT * FROM google_accounts ORDER BY is_default DESC, connected_at ASC"
@@ -94,9 +94,11 @@ class AccountRepository:
                 (service_id.strip().lower(), account_id, time.time()),
             )
 
-    def list_bindings(self) -> Dict[str, str]:
+    def list_bindings(self) -> dict[str, str]:
         with self.db.transaction() as conn:
-            rows = conn.execute("SELECT service_id, account_id FROM google_service_bindings").fetchall()
+            rows = conn.execute(
+                "SELECT service_id, account_id FROM google_service_bindings"
+            ).fetchall()
         return {r["service_id"]: r["account_id"] for r in rows}
 
     def delete_account(self, account_id: str) -> bool:

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-BASE_IDENTITY_SCOPES: List[str] = [
+BASE_IDENTITY_SCOPES: list[str] = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
@@ -18,10 +18,10 @@ class ServiceSpec:
     service_id: str
     display_name: str
     status: str  # "read_only_implemented" | "planned" | "restricted"
-    readonly_scopes: List[str] = field(default_factory=list)
+    readonly_scopes: list[str] = field(default_factory=list)
     notes: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "service_id": self.service_id,
             "display_name": self.display_name,
@@ -31,7 +31,7 @@ class ServiceSpec:
         }
 
 
-GOOGLE_SERVICES_CATALOG: Dict[str, ServiceSpec] = {
+GOOGLE_SERVICES_CATALOG: dict[str, ServiceSpec] = {
     "calendar": ServiceSpec(
         "calendar",
         "Google Calendar",
@@ -44,7 +44,10 @@ GOOGLE_SERVICES_CATALOG: Dict[str, ServiceSpec] = {
         "Gmail",
         "read_only_implemented",
         ["https://www.googleapis.com/auth/gmail.readonly"],
-        "Read-only search and summaries via Gmail API v1. Restricted scope: add Test Users in Testing mode.",
+        (
+            "Read-only search and summaries via Gmail API v1. "
+            "Restricted scope: add Test Users in Testing mode."
+        ),
     ),
     "drive": ServiceSpec(
         "drive",
@@ -72,7 +75,10 @@ GOOGLE_SERVICES_CATALOG: Dict[str, ServiceSpec] = {
         "YouTube",
         "planned",
         ["https://www.googleapis.com/auth/youtube.readonly"],
-        "Public transcripts work without OAuth; OAuth needed only for private playlists/subscriptions.",
+        (
+            "Public transcripts work without OAuth; "
+            "OAuth needed only for private playlists/subscriptions."
+        ),
     ),
     "tasks": ServiceSpec(
         "tasks",
@@ -93,14 +99,17 @@ GOOGLE_SERVICES_CATALOG: Dict[str, ServiceSpec] = {
         "Google Photos",
         "restricted",
         [],
-        "Broad library read scopes removed March 2025; only user-selected media via Photos Picker API.",
+        (
+            "Broad library read scopes removed March 2025; "
+            "only user-selected media via Photos Picker API."
+        ),
     ),
 }
 
 
-def default_readonly_scopes(services: Optional[List[str]] = None) -> List[str]:
-    scopes: List[str] = list(BASE_IDENTITY_SCOPES)
-    for sid in (services or ["calendar", "gmail"]):
+def default_readonly_scopes(services: list[str] | None = None) -> list[str]:
+    scopes: list[str] = list(BASE_IDENTITY_SCOPES)
+    for sid in services or ["calendar", "gmail"]:
         spec = GOOGLE_SERVICES_CATALOG.get(sid.strip().lower())
         if spec:
             for sc in spec.readonly_scopes:
@@ -116,14 +125,14 @@ class GoogleAccount:
     display_name: str = ""
     label: str = ""
     is_default: bool = False
-    granted_scopes: List[str] = field(default_factory=list)
+    granted_scopes: list[str] = field(default_factory=list)
     status: str = "connected"
     last_error: str = ""
 
     def has_scope(self, scope: str) -> bool:
         return scope in self.granted_scopes
 
-    def to_public_dict(self) -> Dict[str, Any]:
+    def to_public_dict(self) -> dict[str, Any]:
         return {
             "account_id": self.account_id,
             "email": self.email,
@@ -148,7 +157,7 @@ class TokenBundle:
     def is_expired(self, skew_seconds: float = 60.0) -> bool:
         return self.expires_at <= (time.time() + skew_seconds)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "access_token": self.access_token,
             "refresh_token": self.refresh_token,
@@ -157,7 +166,7 @@ class TokenBundle:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> TokenBundle:
+    def from_dict(cls, data: dict[str, Any]) -> TokenBundle:
         return cls(
             access_token=str(data.get("access_token") or ""),
             refresh_token=str(data.get("refresh_token") or ""),
@@ -169,10 +178,10 @@ class TokenBundle:
 @dataclass(frozen=True)
 class AccountResolution:
     service_id: str
-    account: Optional[GoogleAccount] = None
+    account: GoogleAccount | None = None
     reason: str = ""
     ambiguous: bool = False
-    candidates: List[GoogleAccount] = field(default_factory=list)
+    candidates: list[GoogleAccount] = field(default_factory=list)
     message: str = ""
 
 
@@ -180,9 +189,9 @@ class AccountResolution:
 class OAuthClientStatus:
     configured: bool
     source: str  # "client_json" | "env" | "env_file" | "invalid" | "missing"
-    missing_items: List[str] = field(default_factory=list)
+    missing_items: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "configured": self.configured,
             "source": self.source,

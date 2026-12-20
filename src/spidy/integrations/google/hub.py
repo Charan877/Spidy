@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from spidy.persistence.account_repo import AccountRepository
 from spidy.security.dpapi import SecretStorageError
@@ -29,7 +29,7 @@ class GoogleAccountHub:
         self.tokens = tokens
         self.oauth = oauth
 
-    def status(self) -> Dict[str, Any]:
+    def status(self) -> dict[str, Any]:
         accts = self.list_accounts()
         return {
             "oauth_client": self.oauth.get_status().to_dict(),
@@ -39,7 +39,7 @@ class GoogleAccountHub:
             "services": {k: v.to_dict() for k, v in GOOGLE_SERVICES_CATALOG.items()},
         }
 
-    def list_accounts(self) -> List[GoogleAccount]:
+    def list_accounts(self) -> list[GoogleAccount]:
         return [
             GoogleAccount(
                 account_id=r["account_id"],
@@ -61,7 +61,7 @@ class GoogleAccountHub:
         display_name: str,
         bundle: TokenBundle,
         label: str = "",
-        set_default: Optional[bool] = None,
+        set_default: bool | None = None,
     ) -> GoogleAccount:
         self.tokens.save(account_id, bundle)
         existing = self.list_accounts()
@@ -71,7 +71,14 @@ class GoogleAccountHub:
             for a in existing:
                 if a.is_default and a.account_id != account_id:
                     self.accounts.upsert_account(
-                        a.account_id, a.email, a.display_name, a.label, False, a.granted_scopes, a.status, a.last_error
+                        a.account_id,
+                        a.email,
+                        a.display_name,
+                        a.label,
+                        False,
+                        a.granted_scopes,
+                        a.status,
+                        a.last_error,
                     )
         self.accounts.upsert_account(
             account_id=account_id,
@@ -88,10 +95,12 @@ class GoogleAccountHub:
     async def connect_interactive(
         self,
         label: str = "",
-        services: Optional[List[str]] = None,
-        set_default: Optional[bool] = None,
+        services: list[str] | None = None,
+        set_default: bool | None = None,
     ) -> GoogleAccount:
-        bundle, profile = await self.oauth.authorize_interactive(scopes=default_readonly_scopes(services))
+        bundle, profile = await self.oauth.authorize_interactive(
+            scopes=default_readonly_scopes(services)
+        )
         aid = (profile.get("sub") or profile.get("email") or "").strip()
         if not aid:
             raise OAuthError("Google profile did not include an account ID.")
@@ -119,12 +128,18 @@ class GoogleAccountHub:
             return False
         for a in accts:
             self.accounts.upsert_account(
-                a.account_id, a.email, a.display_name, a.label, a.account_id == account_id,
-                a.granted_scopes, a.status, a.last_error,
+                a.account_id,
+                a.email,
+                a.display_name,
+                a.label,
+                a.account_id == account_id,
+                a.granted_scopes,
+                a.status,
+                a.last_error,
             )
         return True
 
-    async def disconnect(self, account_id: str, revoke: bool = True) -> Dict[str, Any]:
+    async def disconnect(self, account_id: str, revoke: bool = True) -> dict[str, Any]:
         revoked = False
         if revoke:
             try:
@@ -135,21 +150,37 @@ class GoogleAccountHub:
                 revoked = False
         deleted_tok = self.tokens.delete(account_id)
         removed = self.accounts.delete_account(account_id)
-        return {"account_id": account_id, "removed": removed, "tokens_deleted": deleted_tok, "revoked": revoked}
+        return {
+            "account_id": account_id,
+            "removed": removed,
+            "tokens_deleted": deleted_tok,
+            "revoked": revoked,
+        }
 
-    def resolve_account(self, service_id: str, hint: Optional[str] = None) -> AccountResolution:
+    def resolve_account(self, service_id: str, hint: str | None = None) -> AccountResolution:
         sid = service_id.strip().lower()
         connected = [a for a in self.list_accounts() if a.status == "connected"]
         if not connected:
-            return AccountResolution(sid, reason="none", message="No Google accounts are connected.")
+            return AccountResolution(
+                sid, reason="none", message="No Google accounts are connected."
+            )
 
         if hint and hint.strip():
             h = hint.strip().lower()
-            matches = [a for a in connected if h in (a.account_id.lower(), a.email.lower(), a.label.lower())]
+            matches = [
+                a
+                for a in connected
+                if h in (a.account_id.lower(), a.email.lower(), a.label.lower())
+            ]
             if len(matches) == 1:
                 return AccountResolution(sid, account=matches[0], reason="explicit_hint")
-            return AccountResolution(sid, ambiguous=True, candidates=matches or connected, reason="ambiguous",
-                                     message=f"Clarify which Google account to use for '{hint}'.")
+            return AccountResolution(
+                sid,
+                ambiguous=True,
+                candidates=matches or connected,
+                reason="ambiguous",
+                message=f"Clarify which Google account to use for '{hint}'.",
+            )
 
         bound_id = self.accounts.list_bindings().get(sid)
         if bound_id:
@@ -164,10 +195,15 @@ class GoogleAccountHub:
         if len(connected) == 1:
             return AccountResolution(sid, account=connected[0], reason="only_account")
 
-        return AccountResolution(sid, ambiguous=True, candidates=connected, reason="ambiguous",
-                                 message=f"Multiple Google accounts connected for {sid}; please specify which to use.")
+        return AccountResolution(
+            sid,
+            ambiguous=True,
+            candidates=connected,
+            reason="ambiguous",
+            message=f"Multiple Google accounts connected for {sid}; please specify which to use.",
+        )
 
-    async def get_access_token(self, account_id: str, required_scope: Optional[str] = None) -> str:
+    async def get_access_token(self, account_id: str, required_scope: str | None = None) -> str:
         acct = next((a for a in self.list_accounts() if a.account_id == account_id), None)
         if not acct:
             raise OAuthError(f"Account '{account_id}' is not connected.")
@@ -189,8 +225,14 @@ class GoogleAccountHub:
                 refreshed.scope = bundle.scope
             self.tokens.save(account_id, refreshed)
             self.accounts.upsert_account(
-                acct.account_id, acct.email, acct.display_name, acct.label, acct.is_default,
-                sorted(set((refreshed.scope or "").split())) or acct.granted_scopes, "connected", "",
+                acct.account_id,
+                acct.email,
+                acct.display_name,
+                acct.label,
+                acct.is_default,
+                sorted(set((refreshed.scope or "").split())) or acct.granted_scopes,
+                "connected",
+                "",
             )
             return refreshed.access_token
         except Exception as exc:
@@ -199,6 +241,12 @@ class GoogleAccountHub:
 
     def _set_error(self, acct: GoogleAccount, message: str) -> None:
         self.accounts.upsert_account(
-            acct.account_id, acct.email, acct.display_name, acct.label, acct.is_default,
-            acct.granted_scopes, "needs_reauth", message[:200],
+            acct.account_id,
+            acct.email,
+            acct.display_name,
+            acct.label,
+            acct.is_default,
+            acct.granted_scopes,
+            "needs_reauth",
+            message[:200],
         )

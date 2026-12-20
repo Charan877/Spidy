@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
-class VoiceState(str, Enum):
+class VoiceState(StrEnum):
     IDLE = "idle"
     LISTENING = "listening"
     PROCESSING = "processing"

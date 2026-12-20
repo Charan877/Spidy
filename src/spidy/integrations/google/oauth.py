@@ -14,7 +14,7 @@ import time
 import urllib.parse
 import webbrowser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import httpx
 
@@ -32,9 +32,13 @@ class OAuthError(RuntimeError):
     """Raised on OAuth configuration, CSRF state, or token exchange failures."""
 
 
-def generate_pkce_pair() -> Tuple[str, str]:
+def generate_pkce_pair() -> tuple[str, str]:
     verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+    challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+        .rstrip(b"=")
+        .decode("ascii")
+    )
     return verifier, challenge
 
 
@@ -44,8 +48,8 @@ class _CallbackServer(http.server.HTTPServer):
     def __init__(self, addr: tuple[str, int], expected_state: str) -> None:
         super().__init__(addr, _CallbackHandler)
         self.expected_state = expected_state
-        self.auth_code: Optional[str] = None
-        self.oauth_error: Optional[str] = None
+        self.auth_code: str | None = None
+        self.oauth_error: str | None = None
         self.done = threading.Event()
 
 
@@ -75,7 +79,10 @@ class _CallbackHandler(http.server.BaseHTTPRequestHandler):
             status, body = 400, b"<h3>Sign-in failed</h3><p>No authorization code received.</p>"
         else:
             srv.auth_code = code
-            status, body = 200, b"<h3>SPIDY Google Account Connected</h3><p>You may close this tab.</p>"
+            status, body = (
+                200,
+                b"<h3>SPIDY Google Account Connected</h3><p>You may close this tab.</p>",
+            )
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -90,7 +97,7 @@ class GoogleOAuthClient:
         self.env_file_path = Path(env_file_path)
         self.timeout = timeout
 
-    def _load_credentials(self) -> Tuple[Optional[str], Optional[str], OAuthClientStatus]:
+    def _load_credentials(self) -> tuple[str | None, str | None, OAuthClientStatus]:
         if self.client_json_path.exists() and self.client_json_path.is_file():
             try:
                 raw = json.loads(self.client_json_path.read_text(encoding="utf-8"))
@@ -99,15 +106,29 @@ class GoogleOAuthClient:
                 csec = str(sec.get("client_secret") or "").strip()
                 if cid and not is_placeholder(cid):
                     return cid, csec, OAuthClientStatus(True, "client_json")
-                return None, None, OAuthClientStatus(False, "invalid", ["Invalid client_id in JSON file."])
+                return (
+                    None,
+                    None,
+                    OAuthClientStatus(False, "invalid", ["Invalid client_id in JSON file."]),
+                )
             except Exception as exc:
-                return None, None, OAuthClientStatus(False, "invalid", [f"Invalid OAuth JSON: {type(exc).__name__}"])
+                return (
+                    None,
+                    None,
+                    OAuthClientStatus(
+                        False, "invalid", [f"Invalid OAuth JSON: {type(exc).__name__}"]
+                    ),
+                )
 
         env_id = (os.environ.get("GOOGLE_OAUTH_CLIENT_ID") or "").strip()
         env_sec = (os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET") or "").strip()
         if env_id:
             if is_placeholder(env_id):
-                return None, None, OAuthClientStatus(False, "invalid", ["Placeholder GOOGLE_OAUTH_CLIENT_ID."])
+                return (
+                    None,
+                    None,
+                    OAuthClientStatus(False, "invalid", ["Placeholder GOOGLE_OAUTH_CLIENT_ID."]),
+                )
             return env_id, env_sec, OAuthClientStatus(True, "env")
 
         dot = read_env_file(self.env_file_path)
@@ -115,25 +136,44 @@ class GoogleOAuthClient:
         fsec = (dot.get("GOOGLE_OAUTH_CLIENT_SECRET") or "").strip()
         if fid:
             if is_placeholder(fid):
-                return None, None, OAuthClientStatus(False, "invalid", ["Placeholder GOOGLE_OAUTH_CLIENT_ID in .env."])
+                return (
+                    None,
+                    None,
+                    OAuthClientStatus(
+                        False, "invalid", ["Placeholder GOOGLE_OAUTH_CLIENT_ID in .env."]
+                    ),
+                )
             return fid, fsec, OAuthClientStatus(True, "env_file")
 
-        return None, None, OAuthClientStatus(
-            False,
-            "missing",
-            [f"Save Desktop OAuth JSON to {self.client_json_path} or set GOOGLE_OAUTH_CLIENT_ID in .env."],
+        return (
+            None,
+            None,
+            OAuthClientStatus(
+                False,
+                "missing",
+                [
+                    (
+                    f"Save Desktop OAuth JSON to {self.client_json_path} "
+                    "or set GOOGLE_OAUTH_CLIENT_ID in .env."
+                )
+                ],
+            ),
         )
 
     def get_status(self) -> OAuthClientStatus:
         return self._load_credentials()[2]
 
-    def _require(self) -> Tuple[str, str]:
+    def _require(self) -> tuple[str, str]:
         cid, csec, st = self._load_credentials()
         if not cid:
-            raise OAuthError(st.missing_items[0] if st.missing_items else "Google OAuth not configured.")
+            raise OAuthError(
+                st.missing_items[0] if st.missing_items else "Google OAuth not configured."
+            )
         return cid, csec or ""
 
-    def build_auth_url(self, redirect_uri: str, scopes: List[str], state: str, challenge: str) -> str:
+    def build_auth_url(
+        self, redirect_uri: str, scopes: list[str], state: str, challenge: str
+    ) -> str:
         cid, _ = self._require()
         params = {
             "client_id": cid,
@@ -151,10 +191,10 @@ class GoogleOAuthClient:
 
     async def authorize_interactive(
         self,
-        scopes: List[str],
+        scopes: list[str],
         timeout_seconds: int = 180,
         open_browser: bool = True,
-    ) -> Tuple[TokenBundle, Dict[str, str]]:
+    ) -> tuple[TokenBundle, dict[str, str]]:
         self._require()
         verifier, challenge = generate_pkce_pair()
         state = secrets.token_urlsafe(24)
@@ -221,13 +261,19 @@ class GoogleOAuthClient:
             expires_at=time.time() + float(p.get("expires_in") or 3600.0),
         )
 
-    async def fetch_userinfo(self, access_token: str) -> Dict[str, str]:
+    async def fetch_userinfo(self, access_token: str) -> dict[str, str]:
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"})
+            resp = await client.get(
+                GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}
+            )
         if resp.status_code != 200:
             raise OAuthError(f"Profile lookup failed (HTTP {resp.status_code}).")
         d = resp.json()
-        return {"sub": str(d.get("sub") or ""), "email": str(d.get("email") or ""), "name": str(d.get("name") or "")}
+        return {
+            "sub": str(d.get("sub") or ""),
+            "email": str(d.get("email") or ""),
+            "name": str(d.get("name") or ""),
+        }
 
     async def revoke(self, token: str) -> bool:
         if not token:

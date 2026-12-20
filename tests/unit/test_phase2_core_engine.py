@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pytest
 
@@ -34,7 +33,7 @@ from spidy.tools import RiskLevel, ToolRegistry, ToolResult, ToolSpec, register_
 
 
 class _StubProvider:
-    def __init__(self, name: str, responses: List[LLMResponse]) -> None:
+    def __init__(self, name: str, responses: list[LLMResponse]) -> None:
         self.name = name
         self._responses = list(responses)
         self.calls = 0
@@ -44,8 +43,8 @@ class _StubProvider:
 
     async def generate(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 512,
         temperature: float = 0.3,
     ) -> LLMResponse:
@@ -57,9 +56,9 @@ class _StubProvider:
 class _StaticGate:
     def __init__(self, allow: bool) -> None:
         self.allow = allow
-        self.requests: List[str] = []
+        self.requests: list[str] = []
 
-    async def approve(self, tool_name: str, risk: RiskLevel, arguments: Dict[str, Any]) -> bool:
+    async def approve(self, tool_name: str, risk: RiskLevel, arguments: dict[str, Any]) -> bool:
         self.requests.append(tool_name)
         return self.allow
 
@@ -114,7 +113,15 @@ def test_tool_registry_approval_gate_timeout_and_builtins(tmp_path: Path):
     async def risky_action() -> ToolResult:
         return ToolResult(tool_name="risky", ok=True, verified=True, message="done")
 
-    reg.register(ToolSpec(name="risky", description="Risky op", parameters={}, risk=RiskLevel.HIGH, handler=risky_action))
+    reg.register(
+        ToolSpec(
+            name="risky",
+            description="Risky op",
+            parameters={},
+            risk=RiskLevel.HIGH,
+            handler=risky_action,
+        )
+    )
 
     # No approval gate -> MUST deny
     denied_no_gate = asyncio.run(reg.execute("risky"))
@@ -135,14 +142,23 @@ def test_tool_registry_approval_gate_timeout_and_builtins(tmp_path: Path):
         await asyncio.sleep(1.0)
         return ToolResult(tool_name="slow", ok=True)
 
-    reg.register(ToolSpec(name="slow", description="Slow", parameters={}, timeout_seconds=0.05, handler=slow_tool))
+    reg.register(
+        ToolSpec(
+            name="slow", description="Slow", parameters={}, timeout_seconds=0.05, handler=slow_tool
+        )
+    )
     timed_out = asyncio.run(reg.execute("slow"))
     assert timed_out.ok is False and "timed out" in timed_out.error.lower()
 
 
 def test_provider_router_failover_cooldown_and_error_detail():
-    p_bad = _StubProvider("PaidBroken", [LLMResponse(ok=False, provider="PaidBroken", error="HTTP 402 insufficient balance")])
-    p_good = _StubProvider("Healthy", [LLMResponse(ok=True, provider="Healthy", model="m1", text="OK")])
+    p_bad = _StubProvider(
+        "PaidBroken",
+        [LLMResponse(ok=False, provider="PaidBroken", error="HTTP 402 insufficient balance")],
+    )
+    p_good = _StubProvider(
+        "Healthy", [LLMResponse(ok=True, provider="Healthy", model="m1", text="OK")]
+    )
     router = ProviderRouter([p_bad, p_good])
 
     r1 = asyncio.run(router.generate([{"role": "user", "content": "hi"}]))
@@ -154,7 +170,12 @@ def test_provider_router_failover_cooldown_and_error_detail():
     assert r2.ok is True and p_bad.calls == 1
 
     # When all providers fail, error message honestly lists why
-    all_bad = ProviderRouter([_StubProvider("A", [LLMResponse(ok=False, error="HTTP 429 rate")]), _StubProvider("B", [LLMResponse(ok=False, error="HTTP 402 billing")])])
+    all_bad = ProviderRouter(
+        [
+            _StubProvider("A", [LLMResponse(ok=False, error="HTTP 429 rate")]),
+            _StubProvider("B", [LLMResponse(ok=False, error="HTTP 402 billing")]),
+        ]
+    )
     rf = asyncio.run(all_bad.generate([{"role": "user", "content": "hi"}]))
     assert rf.ok is False
     assert "A:" in rf.error and "B:" in rf.error
@@ -167,15 +188,28 @@ def test_conversation_engine_tool_loop_and_loop_guard(tmp_path: Path):
     tools = ToolRegistry()
     register_core_tools(tools, mem)
     bus = EventBus()
-    moods: List[str] = []
+    moods: list[str] = []
     bus.subscribe("companion.mood", lambda ev: moods.append(ev.payload["mood"]))
 
-    provider = _StubProvider("MockLLM", [
-        LLMResponse(ok=True, provider="MockLLM", tool_calls=[ToolCallRequest("c1", "get_current_datetime", {})]),
-        LLMResponse(ok=True, provider="MockLLM", tool_calls=[ToolCallRequest("c2", "get_current_datetime", {})]),
-        LLMResponse(ok=True, provider="MockLLM", text="Today is checked."),
-    ])
-    engine = ConversationEngine(ProviderRouter([provider]), mem, tools, event_bus=bus, state=AppState())
+    provider = _StubProvider(
+        "MockLLM",
+        [
+            LLMResponse(
+                ok=True,
+                provider="MockLLM",
+                tool_calls=[ToolCallRequest("c1", "get_current_datetime", {})],
+            ),
+            LLMResponse(
+                ok=True,
+                provider="MockLLM",
+                tool_calls=[ToolCallRequest("c2", "get_current_datetime", {})],
+            ),
+            LLMResponse(ok=True, provider="MockLLM", text="Today is checked."),
+        ],
+    )
+    engine = ConversationEngine(
+        ProviderRouter([provider]), mem, tools, event_bus=bus, state=AppState()
+    )
 
     assert classify_intent("what is today's date?").kind == IntentKind.SYSTEM_QUERY
     turn = asyncio.run(engine.respond("what is today's date?"))
@@ -190,16 +224,22 @@ def test_conversation_engine_tool_loop_and_loop_guard(tmp_path: Path):
 def test_dag_validation_parallelism_resume_failure_and_cancel(tmp_path: Path):
     # 1. Cycle detection
     with pytest.raises(InvalidPlanError):
-        validate_plan(TaskPlan("cyc", "cycle", [
-            PlanStep("a", "A", "noop", depends_on=["b"]),
-            PlanStep("b", "B", "noop", depends_on=["a"]),
-        ]))
+        validate_plan(
+            TaskPlan(
+                "cyc",
+                "cycle",
+                [
+                    PlanStep("a", "A", "noop", depends_on=["b"]),
+                    PlanStep("b", "B", "noop", depends_on=["a"]),
+                ],
+            )
+        )
 
     db = Database(tmp_path / "spidy.db")
     db.initialize()
     repo = TaskRepository(db)
     reg = ToolRegistry()
-    counts: Dict[str, int] = {"a": 0, "b": 0, "c": 0}
+    counts: dict[str, int] = {"a": 0, "b": 0, "c": 0}
     in_flight = 0
     max_in_flight = 0
 
@@ -221,20 +261,26 @@ def test_dag_validation_parallelism_resume_failure_and_cancel(tmp_path: Path):
     reg.register(ToolSpec("fail", "Failing work", {}, handler=work_fail))
 
     bus = EventBus()
-    progress_events: List[float] = []
+    progress_events: list[float] = []
     bus.subscribe("task.progress", lambda ev: progress_events.append(ev.payload["progress"]))
 
     executor = TaskExecutor(reg, repo, event_bus=bus, max_concurrency=4)
 
     # 2. Genuine parallel execution (both independent steps overlap in flight!)
-    plan = TaskPlan("par-1", "Parallel test", [
-        PlanStep("a", "Step A", "work", {"tag": "a", "delay": 0.12}),
-        PlanStep("b", "Step B", "work", {"tag": "b", "delay": 0.12}),
-        PlanStep("c", "Step C", "work", {"tag": "c", "delay": 0.01}, depends_on=["a", "b"]),
-    ])
+    plan = TaskPlan(
+        "par-1",
+        "Parallel test",
+        [
+            PlanStep("a", "Step A", "work", {"tag": "a", "delay": 0.12}),
+            PlanStep("b", "Step B", "work", {"tag": "b", "delay": 0.12}),
+            PlanStep("c", "Step C", "work", {"tag": "c", "delay": 0.01}, depends_on=["a", "b"]),
+        ],
+    )
     done = asyncio.run(executor.execute(plan))
     assert done.status == "completed"
-    assert max_in_flight >= 2, f"Expected concurrent overlap (max_in_flight>=2), got {max_in_flight}"
+    assert max_in_flight >= 2, (
+        f"Expected concurrent overlap (max_in_flight>=2), got {max_in_flight}"
+    )
     assert 1.0 in progress_events
 
     # 3. Idempotent resume skips already-completed steps
@@ -244,11 +290,17 @@ def test_dag_validation_parallelism_resume_failure_and_cancel(tmp_path: Path):
     assert counts["a"] == 1 and counts["b"] == 1 and counts["c"] == 1
 
     # 4. Dependency failure marks dependent step SKIPPED -> partial status
-    fail_plan = TaskPlan("fail-1", "Failure test", [
-        PlanStep("ok", "OK step", "work", {"tag": "a", "delay": 0.01}),
-        PlanStep("bad", "Bad step", "fail"),
-        PlanStep("after", "Depends on bad", "work", {"tag": "b", "delay": 0.01}, depends_on=["bad"]),
-    ])
+    fail_plan = TaskPlan(
+        "fail-1",
+        "Failure test",
+        [
+            PlanStep("ok", "OK step", "work", {"tag": "a", "delay": 0.01}),
+            PlanStep("bad", "Bad step", "fail"),
+            PlanStep(
+                "after", "Depends on bad", "work", {"tag": "b", "delay": 0.01}, depends_on=["bad"]
+            ),
+        ],
+    )
     res_fail = asyncio.run(executor.execute(fail_plan))
     by_id = {s.step_id: s for s in res_fail.steps}
     assert res_fail.status == "partial"

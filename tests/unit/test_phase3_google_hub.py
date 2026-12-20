@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from spidy.integrations.google import (
-    DPAPITokenStore,
     GOOGLE_SERVICES_CATALOG,
+    DPAPITokenStore,
     GoogleAccountHub,
     GoogleOAuthClient,
     OAuthError,
@@ -47,7 +47,12 @@ def test_dpapi_tokens_isolated_from_sqlite(tmp_path: Path):
         "sub-1",
         "alice@example.com",
         "Alice",
-        TokenBundle(access, refresh, "openid https://www.googleapis.com/auth/gmail.readonly", time.time() + 3600),
+        TokenBundle(
+            access,
+            refresh,
+            "openid https://www.googleapis.com/auth/gmail.readonly",
+            time.time() + 3600,
+        ),
         label="personal",
     )
     assert access.encode() not in (tmp_path / "tokens" / "sub-1.dpapi").read_bytes()
@@ -62,7 +67,9 @@ def test_dpapi_tokens_isolated_from_sqlite(tmp_path: Path):
 def test_multi_account_resolution_and_disconnect(tmp_path: Path):
     hub = _make_hub(tmp_path)
     b = TokenBundle("t1", "r1", "openid", time.time() + 3600)
-    hub.register_with_tokens("u1", "personal@example.com", "P", b, label="personal", set_default=False)
+    hub.register_with_tokens(
+        "u1", "personal@example.com", "P", b, label="personal", set_default=False
+    )
     hub.register_with_tokens("u2", "work@example.com", "W", b, label="work", set_default=False)
 
     assert hub.resolve_account("gmail").ambiguous is True
@@ -83,10 +90,13 @@ def test_dotenv_detection_pkce_and_tools(tmp_path: Path):
     assert len(v) >= 43 and len(c) >= 43 and v != c
 
     env_ok = tmp_path / "ok.env"
-    env_ok.write_text("GOOGLE_OAUTH_CLIENT_ID=123-abc.apps.googleusercontent.com\nGOOGLE_OAUTH_CLIENT_SECRET=GOCSPX-fake\n")
+    env_ok.write_text(
+        "GOOGLE_OAUTH_CLIENT_ID=123-abc.apps.googleusercontent.com\nGOOGLE_OAUTH_CLIENT_SECRET=GOCSPX-fake\n"
+    )
     hub_ok = _make_hub(tmp_path, env_path=env_ok)
     with patch.dict("os.environ", {}, clear=False):
         import os
+
         os.environ.pop("GOOGLE_OAUTH_CLIENT_ID", None)
         assert hub_ok.oauth.get_status().configured is True
         assert hub_ok.oauth.get_status().source == "env_file"
@@ -94,6 +104,7 @@ def test_dotenv_detection_pkce_and_tools(tmp_path: Path):
     hub_missing = _make_hub(tmp_path)
     with patch.dict("os.environ", {}, clear=False):
         import os
+
         os.environ.pop("GOOGLE_OAUTH_CLIENT_ID", None)
         with pytest.raises(OAuthError):
             hub_missing.oauth.build_auth_url("http://127.0.0.1:9000/callback", ["openid"], "s", c)

@@ -6,7 +6,6 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Optional
 
 from spidy.security.dpapi import dpapi_protect, dpapi_unprotect
 
@@ -34,7 +33,7 @@ class DPAPITokenStore:
         tmp.write_bytes(enc)
         os.replace(tmp, target)
 
-    def load(self, account_id: str) -> Optional[TokenBundle]:
+    def load(self, account_id: str) -> TokenBundle | None:
         target = self._path(account_id)
         if not target.exists():
             return None

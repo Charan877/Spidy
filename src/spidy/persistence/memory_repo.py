@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .database import Database
 
@@ -36,7 +36,7 @@ class MemoryRepository:
                 (key, val_json, category, now, now, float(confidence)),
             )
 
-    def get_fact(self, key: str) -> Optional[Dict[str, Any]]:
+    def get_fact(self, key: str) -> dict[str, Any] | None:
         with self.db.transaction() as conn:
             row = conn.execute("SELECT * FROM memories WHERE key = ?", (key,)).fetchone()
         if not row:
@@ -75,10 +75,11 @@ class MemoryRepository:
             )
             return int(cur.lastrowid)
 
-    def list_events(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def list_events(self, limit: int = 50) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             rows = conn.execute(
-                "SELECT * FROM memory_events WHERE status = 'active' ORDER BY event_date DESC, id DESC LIMIT ?",
+                "SELECT * FROM memory_events WHERE status = 'active' "
+                "ORDER BY event_date DESC, id DESC LIMIT ?",
                 (int(limit),),
             ).fetchall()
         return [dict(r) for r in rows]
