@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPIDY</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div id="app" role="main">
+        <div id="orb-container" role="button" aria-label="Toggle SPIDY Voice Listening" tabindex="0">
+            <div id="orb" class="idle mascot-frame">
+                <div class="mascot-hand mascot-hand-left" aria-hidden="true"></div>
+                <div class="mascot-head" aria-hidden="true">
+                    <div class="mascot-face">
+                        <div class="mascot-eye mascot-eye-left"></div>
+                        <div class="mascot-eye mascot-eye-right"></div>
+                    </div>
+                </div>
+                <div class="mascot-hand mascot-hand-right" aria-hidden="true"></div>
+            </div>
+        </div>
+        <div id="status-badge" class="state-badge" aria-live="polite">INITIALIZING</div>
+        <div id="status" class="status-message">Click mascot or speak to start</div>
+        <div id="transcript" aria-live="polite" aria-atomic="false"></div>
+        <div id="input-container">
+            <input type="text" id="text-input" placeholder="Type a command or speak to SPIDY..." autocomplete="off" aria-label="Command Input" />
+            <button id="send-btn" aria-label="Send command">Send</button>
+        </div>
+    </div>
+    <script src="/static/main.js"></script>
+</body>
+</html>

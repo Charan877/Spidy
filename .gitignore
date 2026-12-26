@@ -1,0 +1,60 @@
+# Environments & Secrets
+.env
+.env.*
+*.env
+config.json
+config.*.json
+!config.example.json
+
+# Virtual Environments
+.venv/
+venv/
+env/
+
+# Python Cache & Artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Temporary, Backup & Scratch Files
+*.bak
+*.bak_*
+*.old
+*.orig
+*.tmp
+scratch/
+test_scratch*
+
+# Logs & Diagnostics
+*.log
+logs/
+
+# OS Artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local Runtime Data, Tokens & Secrets (NEVER commit)
+data/google_tokens/
+*.dpapi
+mobile_tokens.json
+mobile_pairing.json
+memory_store.db
+memory_store.json
+spidy_memory.db
+reminders_store.json
+reminders_store.*.bak
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Large Local ML Model Weights
+models/*.onnx
+models/*.bin
+models/*.pt
+models/*.safetensors
+
+# Embedded Reference Sub-repos
+Gravitas/

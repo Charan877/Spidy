@@ -1,0 +1,11 @@
+{
+  "position": "top-center",
+  "scale": 1.0,
+  "theme": "Graphite",
+  "accent_color": "#00F0FF",
+  "expand_on_hover": false,
+  "pinned": false,
+  "active_dashboard": 0,
+  "privacy_indicators": false,
+  "hide_on_screen_clip": false
+}

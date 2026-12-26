@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPIDY 4.0 — Cinematic Audio Control Surface</title>
+  <!-- Tailwind CSS & DaisyUI 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@5/daisyui.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    @keyframes pulse-subtle {
+      0%, 100% { opacity: 0.8; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.02); }
+    }
+    .obsidian-card {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    .glow-cyan {
+      box-shadow: 0 0 25px -5px rgba(0, 240, 255, 0.35);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8 font-sans selection:bg-cyan-500 selection:text-black">
+
+  <!-- Top Glassmorphic Navigation Bar -->
+  <div class="max-w-6xl mx-auto mb-6">
+    <div class="navbar obsidian-card rounded-2xl px-6 py-3 flex justify-between items-center">
+      <div class="flex items-center gap-3">
+        <div class="relative w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <svg class="w-5 h-5 text-black" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z"/>
+            <path d="M5.5 9.64A4.5 4.5 0 0010 14a4.5 4.5 0 004.5-4.36V9a.5.5 0 011 0v.64A5.5 5.5 0 0110.5 15v2h2a.5.5 0 010 1h-5a.5.5 0 010-1h2v-2A5.5 5.5 0 014.5 9.64V9a.5.5 0 011 0v.64z"/>
+          </svg>
+          <span class="absolute -top-1 -right-1 flex h-3 w-3">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+          </span>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight bg-gradient-to-r from-cyan-400 via-sky-200 to-indigo-300 bg-clip-text text-transparent">SPIDY AUDIO COMMAND</h1>
+          <p class="text-[11px] font-mono text-slate-400">Authoritative Hardware Timeline & VAD Core</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="badge badge-success badge-sm gap-1.5 py-3 px-3 font-mono font-medium">
+          <span class="status status-success"></span> REAL-TIME STREAM ACTIVE
+        </div>
+        <button id="master-mute-btn" class="btn btn-sm btn-outline btn-error gap-1.5 font-mono">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/></svg>
+          EMERGENCY MUTE
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bento Grid Main Dashboard -->
+  <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-6">
+
+    <!-- Left Column: Audio Capture & Real-time VAD Meter (5 Cols) -->
+    <div class="md:col-span-5 flex flex-col gap-6">
+
+      <!-- Radial VU Meter Bento Card -->
+      <div class="obsidian-card rounded-3xl p-6 relative overflow-hidden group">
+        <div class="flex justify-between items-center mb-4">
+          <span class="text-xs font-semibold tracking-wider uppercase text-cyan-400 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"/></svg>
+            Live Speech Energy
+          </span>
+          <span id="ambient-snr" class="badge badge-neutral badge-xs font-mono text-slate-300">SNR: +18.4 dB</span>
+        </div>
+
+        <!-- Center Radial Progress Gauge -->
+        <div class="flex flex-col items-center justify-center my-6">
+          <div class="relative flex items-center justify-center">
+            <div id="radial-glow" class="absolute inset-0 rounded-full blur-2xl bg-cyan-500/20 transition-all duration-300"></div>
+            <div id="vad-radial" class="radial-progress text-cyan-400 font-mono text-2xl font-bold border-4 border-slate-800 transition-all duration-100" 
+                 style="--value:32; --size:9rem; --thickness: 0.65rem;" 
+                 role="progressbar">
+              32%
+            </div>
+          </div>
+          <div class="mt-4 flex items-center gap-2">
+            <span id="speech-state-dot" class="status status-success animate-ping"></span>
+            <span id="speech-state-label" class="text-xs font-mono font-medium tracking-wide text-emerald-400">SPEECH CONFIRMED</span>
+          </div>
+        </div>
+
+        <!-- Dynamic Sensitivity Controls -->
+        <div class="space-y-4 pt-4 border-t border-white/5">
+          <div>
+            <div class="flex justify-between text-xs mb-1.5 font-mono">
+              <span class="text-slate-400">VAD Threshold</span>
+              <span id="threshold-display" class="text-cyan-400 font-bold">0.008 RMS</span>
+            </div>
+            <input id="threshold-input" type="range" min="1" max="50" value="8" class="range range-xs range-primary w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1.5 font-mono">
+              <span class="text-slate-400">Silence Debounce Timeout</span>
+              <span id="silence-display" class="text-amber-400 font-bold">800 ms</span>
+            </div>
+            <input id="silence-input" type="range" min="300" max="1500" step="50" value="800" class="range range-xs range-accent w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Hardware Device Card -->
+      <div class="obsidian-card rounded-3xl p-6">
+        <h3 class="text-xs font-semibold tracking-wider uppercase text-slate-400 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+          Active Audio Hardware
+        </h3>
+        <div class="space-y-3">
+          <div>
+            <label class="text-[11px] text-slate-400 font-mono block mb-1">Microphone Input</label>
+            <select class="select select-bordered select-sm w-full bg-slate-900/80 border-slate-700 text-xs font-mono">
+              <option selected>Default - Microphone Array (Realtek Audio)</option>
+              <option>HyperX SoloCast (USB)</option>
+              <option>Elgato Wave:3 (Virtual)</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 font-mono block mb-1">Speaker Output</label>
+            <select class="select select-bordered select-sm w-full bg-slate-900/80 border-slate-700 text-xs font-mono">
+              <option selected>Default - Speakers (Realtek High Definition)</option>
+              <option>Headphones (Bluetooth Audio)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Speech Synthesis, Echo Protection & Waterfall (7 Cols) -->
+    <div class="md:col-span-7 flex flex-col gap-6">
+
+      <!-- Neural TTS & Voice Personality Card -->
+      <div class="obsidian-card rounded-3xl p-6">
+        <div class="flex justify-between items-center mb-4">
+          <span class="text-xs font-semibold tracking-wider uppercase text-amber-400 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+            Neural Speech Engine
+          </span>
+          <span class="badge badge-primary badge-outline badge-xs font-mono">Edge Neural & Kokoro</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <div>
+            <label class="text-[11px] text-slate-400 font-mono block mb-1">Synthesis Engine</label>
+            <select id="engine-select" class="select select-bordered select-sm w-full bg-slate-900/80 border-slate-700 text-xs font-mono">
+              <option value="edge_tts" selected>Microsoft Edge Neural (Ava / Brian)</option>
+              <option value="kokoro">Kokoro-82M ONNX (Local Private)</option>
+              <option value="elevenlabs">ElevenLabs Streaming API</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 font-mono block mb-1">Voice Personality</label>
+            <select id="voice-select" class="select select-bordered select-sm w-full bg-slate-900/80 border-slate-700 text-xs font-mono">
+              <option selected>en-US-AvaNeural (Conversational SPIDY)</option>
+              <option>en-US-BrianNeural (Approachable Warm)</option>
+              <option>te-IN-ShrutiNeural (Telugu Native)</option>
+              <option>en-IN-NeerjaNeural (Indian English)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Volume & Speech Rate -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+          <div>
+            <div class="flex justify-between text-xs mb-1 font-mono">
+              <span class="text-slate-400">Master Playback Volume</span>
+              <span id="vol-display" class="text-amber-400 font-bold">85%</span>
+            </div>
+            <input id="vol-slider" type="range" min="0" max="100" value="85" class="range range-xs range-accent w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1 font-mono">
+              <span class="text-slate-400">Speech Rate Multiplier</span>
+              <span id="rate-display" class="text-cyan-400 font-bold">1.02x</span>
+            </div>
+            <input id="rate-slider" type="range" min="80" max="140" value="102" class="range range-xs range-primary w-full" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Acoustic Guard & Interruption Shield -->
+      <div class="obsidian-card rounded-3xl p-6">
+        <h3 class="text-xs font-semibold tracking-wider uppercase text-emerald-400 mb-4 flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          Acoustic Echo Guard & Smart Interruption
+        </h3>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-white/5">
+            <div>
+              <div class="text-xs font-medium">Self-Output Suppression</div>
+              <div class="text-[10px] text-slate-400">Discards mic during TTS output</div>
+            </div>
+            <input type="checkbox" checked class="toggle toggle-success toggle-sm" />
+          </div>
+
+          <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/60 border border-white/5">
+            <div>
+              <div class="text-xs font-medium">Instant Barge-In Interruption</div>
+              <div class="text-[10px] text-slate-400">Flush sound hardware under 15ms</div>
+            </div>
+            <input type="checkbox" checked class="toggle toggle-primary toggle-sm" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Turn-by-Turn Latency Waterfall Collapse -->
+      <div class="obsidian-card rounded-3xl p-6">
+        <div class="flex justify-between items-center mb-3">
+          <span class="text-xs font-semibold tracking-wider uppercase text-cyan-400 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            Turn Latency Waterfall
+          </span>
+          <span class="badge badge-accent badge-sm font-mono font-bold">298.4ms Total E2E</span>
+        </div>
+
+        <ul class="timeline timeline-vertical timeline-compact text-xs font-mono text-slate-300">
+          <li>
+            <div class="timeline-start text-slate-500">0.0ms</div>
+            <div class="timeline-middle"><svg class="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
+            <div class="timeline-end timeline-box bg-slate-900/90 border-slate-800 p-2">VAD Endpoint Finalized <span class="text-cyan-400">(800ms silence lock)</span></div>
+            <hr class="bg-cyan-500"/>
+          </li>
+          <li>
+            <hr class="bg-cyan-500"/>
+            <div class="timeline-start text-slate-500">+128ms</div>
+            <div class="timeline-middle"><svg class="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
+            <div class="timeline-end timeline-box bg-slate-900/90 border-slate-800 p-2">STT Transcription <span class="text-indigo-400">(128.2ms SpeechRecognition)</span></div>
+            <hr class="bg-cyan-500"/>
+          </li>
+          <li>
+            <hr class="bg-cyan-500"/>
+            <div class="timeline-start text-slate-500">+3.4ms</div>
+            <div class="timeline-middle"><svg class="w-3.5 h-3.5 text-emerald-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
+            <div class="timeline-end timeline-box bg-slate-900/90 border-slate-800 p-2">Intent Router Match <span class="text-cyan-400">(3.4ms deterministic fast-path)</span></div>
+            <hr class="bg-cyan-500"/>
+          </li>
+          <li>
+            <hr class="bg-cyan-500"/>
+            <div class="timeline-start text-slate-500">+166.8ms</div>
+            <div class="timeline-middle"><svg class="w-3.5 h-3.5 text-amber-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg></div>
+            <div class="timeline-end timeline-box bg-slate-900/90 border-slate-800 p-2">First Audio Frame Output <span class="text-amber-400">(Time-to-First-Speech)</span></div>
+          </li>
+        </ul>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Quick Floating Action Dock -->
+  <div class="max-w-md mx-auto mt-8">
+    <div class="dock obsidian-card rounded-full p-2 flex justify-around items-center border border-white/10 shadow-2xl">
+      <button class="btn btn-circle btn-ghost btn-sm text-cyan-400" title="Simulate Speech">
+        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+      </button>
+      <button class="btn btn-circle btn-ghost btn-sm text-amber-400" title="Flush Audio Buffers">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+      </button>
+      <button class="btn btn-circle btn-primary btn-sm shadow-lg shadow-cyan-500/30" title="Test Acoustic Ping">
+        <svg class="w-4 h-4 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/></svg>
+      </button>
+      <button class="btn btn-circle btn-ghost btn-sm text-emerald-400" title="Reinit Microphone">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // Live Dynamic VU Simulation for Interactive UI Preview
+    const radial = document.getElementById('vad-radial');
+    const glow = document.getElementById('radial-glow');
+    let phase = 0;
+    setInterval(() => {
+      phase += 0.15;
+      const rms = Math.max(5, Math.min(85, Math.floor(40 + Math.sin(phase) * 28 + Math.random() * 12)));
+      radial.style.setProperty('--value', rms);
+      radial.textContent = rms + '%';
+      if (rms > 50) {
+        radial.classList.remove('text-cyan-400');
+        radial.classList.add('text-emerald-400');
+        glow.className = 'absolute inset-0 rounded-full blur-2xl bg-emerald-500/30 transition-all duration-300';
+      } else {
+        radial.classList.remove('text-emerald-400');
+        radial.classList.add('text-cyan-400');
+        glow.className = 'absolute inset-0 rounded-full blur-2xl bg-cyan-500/20 transition-all duration-300';
+      }
+    }, 120);
+
+    // Dynamic slider updates
+    document.getElementById('threshold-input').addEventListener('input', (e) => {
+      const val = (e.target.value / 1000).toFixed(3);
+      document.getElementById('threshold-display').textContent = val + ' RMS';
+    });
+    document.getElementById('silence-input').addEventListener('input', (e) => {
+      document.getElementById('silence-display').textContent = e.target.value + ' ms';
+    });
+    document.getElementById('vol-slider').addEventListener('input', (e) => {
+      document.getElementById('vol-display').textContent = e.target.value + '%';
+    });
+    document.getElementById('rate-slider').addEventListener('input', (e) => {
+      document.getElementById('rate-display').textContent = (e.target.value / 100).toFixed(2) + 'x';
+    });
+  </script>
+</body>
+</html>

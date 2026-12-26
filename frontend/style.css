@@ -1,0 +1,466 @@
+/* ==========================================================================
+   SPIDY Desktop Companion & Voice Interface — Design System Stylesheet
+   Governed by DESIGN.md (Taste Skill, UI/UX Pro Max, Awesome Claude Design)
+   ========================================================================== */
+
+:root {
+    /* 1. Obsidian Canvas & Surfaces */
+    --canvas-void:       #06080F;
+    --canvas-base:       #090D16;
+    --canvas-surface:    rgba(15, 23, 42, 0.88);
+    --canvas-overlay:    rgba(30, 41, 59, 0.70);
+    --border-subtle:     rgba(255, 255, 255, 0.08);
+    --border-card:       rgba(255, 255, 255, 0.12);
+
+    /* 2. Procedural Character Shading */
+    --char-white:        #F8FAFC;
+    --char-highlight:    #FFFFFF;
+    --char-midtone:      #E2E8F0;
+    --char-shadow:       #CBD5E1;
+    --char-occlusion:    #94A3B8;
+    --char-eye:          #0F172A;
+
+    /* 3. Primary & State Accents */
+    --accent-cyan:       #38BDF8;
+    --accent-cyan-hover: #0284C7;
+    --accent-cyan-muted: rgba(56, 189, 248, 0.15);
+    --accent-cyan-glow:  rgba(56, 189, 248, 0.25);
+    
+    --state-listening:   #00EBFF;
+    --state-listening-glow: rgba(0, 235, 255, 0.30);
+    --state-thinking:    #A855F7;
+    --state-thinking-glow: rgba(168, 85, 247, 0.25);
+    --state-speaking:    #38BDF8;
+    --state-speaking-glow: rgba(56, 189, 248, 0.28);
+    --state-error:       #EF4444;
+
+    /* 4. Typography & Scaling */
+    --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', Roboto, sans-serif;
+    --font-mono: 'Cascadia Code', 'Consolas', monospace;
+    --text-primary:      #F8FAFC;
+    --text-secondary:    #94A3B8;
+    --text-muted:        #64748B;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--canvas-void);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    -webkit-font-smoothing: antialiased;
+}
+
+#app {
+    width: 100%;
+    max-width: 640px;
+    padding: 32px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+}
+
+/* ==========================================================================
+   Mascot Character Presentation (Living Proceduralgroq Companion)
+   ========================================================================== */
+
+#orb-container {
+    cursor: pointer;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 24px;
+    padding: 16px;
+    border-radius: 9999px;
+    background: transparent;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    outline: none;
+}
+
+#orb-container:focus-visible {
+    box-shadow: 0 0 0 2px var(--accent-cyan);
+}
+
+#orb-container:active {
+    transform: scale(0.97);
+}
+
+.mascot-frame {
+    position: relative;
+    width: 140px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 3D White Spherical Head */
+.mascot-head {
+    width: 82px;
+    height: 82px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, 
+        var(--char-highlight) 0%, 
+        var(--char-white) 45%, 
+        var(--char-midtone) 75%, 
+        var(--char-shadow) 100%);
+    box-shadow: 
+        0 8px 24px rgba(0, 0, 0, 0.45),
+        inset 0 -4px 8px var(--char-occlusion),
+        0 0 0 1px rgba(255, 255, 255, 0.15);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+}
+
+/* Two Floating 3D Spherical Hands */
+.mascot-hand {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, 
+        var(--char-highlight) 0%, 
+        var(--char-white) 50%, 
+        var(--char-shadow) 100%);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mascot-hand-left {
+    left: 4px;
+}
+
+.mascot-hand-right {
+    right: 4px;
+}
+
+/* Mascot Face & Vertical Pill Eyes */
+.mascot-face {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: center;
+}
+
+.mascot-eye {
+    width: 7px;
+    height: 18px;
+    border-radius: 9999px;
+    background: var(--char-eye);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ==========================================================================
+   Purposeful Conversational State Animations
+   ========================================================================== */
+
+/* State 1: IDLE / AMBIENT PRESENCE */
+#orb.idle .mascot-head {
+    animation: gentle-breath 3.4s ease-in-out infinite;
+}
+
+#orb.idle .mascot-hand-left {
+    animation: hand-idle-left 3.4s ease-in-out infinite;
+}
+
+#orb.idle .mascot-hand-right {
+    animation: hand-idle-right 3.4s ease-in-out infinite;
+}
+
+#orb.idle .mascot-eye {
+    animation: eye-blink 5.5s infinite;
+}
+
+/* State 2: LISTENING (Attentive posture, receptive cyan aura) */
+#orb.listening .mascot-head {
+    transform: translateY(-2px) scale(1.02);
+    box-shadow: 
+        0 10px 30px rgba(0, 0, 0, 0.5),
+        0 0 28px var(--state-listening-glow),
+        inset 0 -4px 8px var(--char-occlusion);
+    animation: listening-pulse 1.8s ease-in-out infinite;
+}
+
+#orb.listening .mascot-eye {
+    height: 20px;
+    width: 8px;
+    background: #0284C7;
+}
+
+#orb.listening .mascot-hand-left {
+    transform: translate(3px, -45%);
+}
+
+#orb.listening .mascot-hand-right {
+    transform: translate(-3px, -45%);
+}
+
+/* State 3: THINKING (Thoughtful gaze float, calm violet glow) */
+#orb.thinking .mascot-head {
+    animation: thinking-gaze 2.2s ease-in-out infinite;
+    box-shadow: 
+        0 8px 24px rgba(0, 0, 0, 0.45),
+        0 0 24px var(--state-thinking-glow);
+}
+
+#orb.thinking .mascot-eye {
+    transform: translateY(-2px) rotate(8deg);
+    background: #581C87;
+}
+
+/* State 4: SPEAKING (Voice cadence flutter) */
+#orb.speaking .mascot-head {
+    animation: speaking-cadence 0.8s ease-in-out infinite alternate;
+    box-shadow: 
+        0 8px 24px rgba(0, 0, 0, 0.45),
+        0 0 26px var(--state-speaking-glow);
+}
+
+#orb.speaking .mascot-eye {
+    animation: eye-vocal 0.8s ease-in-out infinite alternate;
+}
+
+/* State 5: ERROR */
+#orb.error .mascot-head {
+    transform: rotate(-4deg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 20px rgba(239, 68, 68, 0.3);
+}
+
+#orb.error .mascot-eye {
+    height: 12px;
+    background: #991B1B;
+}
+
+/* Keyframe Definitions */
+@keyframes gentle-breath {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+}
+
+@keyframes hand-idle-left {
+    0%, 100% { transform: translate(0, -50%); }
+    50% { transform: translate(1px, -54%); }
+}
+
+@keyframes hand-idle-right {
+    0%, 100% { transform: translate(0, -50%); }
+    50% { transform: translate(-1px, -54%); }
+}
+
+@keyframes eye-blink {
+    0%, 94%, 98%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.08); }
+}
+
+@keyframes listening-pulse {
+    0%, 100% { transform: translateY(-2px) scale(1.02); }
+    50% { transform: translateY(-4px) scale(1.04); }
+}
+
+@keyframes thinking-gaze {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(-2px, -3px) rotate(-3deg); }
+}
+
+@keyframes speaking-cadence {
+    0% { transform: scaleY(1); }
+    100% { transform: scaleY(1.03); }
+}
+
+@keyframes eye-vocal {
+    0% { height: 16px; }
+    100% { height: 19px; }
+}
+
+/* ==========================================================================
+   Status Badges & Informational Hierarchy
+   ========================================================================== */
+
+#orb.acting .mascot-head {
+    animation: thinking-gaze 2.2s ease-in-out infinite;
+    box-shadow: 
+        0 8px 24px rgba(0, 0, 0, 0.45),
+        0 0 24px var(--state-thinking-glow);
+}
+
+#orb.acting {
+    display: inline-flex;
+}
+
+#status-badge, .state-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    background: var(--accent-cyan-muted);
+    color: var(--accent-cyan);
+    border: 1px solid var(--accent-cyan-border, rgba(56, 189, 248, 0.22));
+    margin-bottom: 8px;
+    transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#status {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 20px;
+    max-width: 480px;
+    line-height: 1.45;
+    letter-spacing: -0.1px;
+}
+
+/* ==========================================================================
+   Transcript / Live Context Display
+   ========================================================================== */
+
+#transcript {
+    width: 100%;
+    min-height: 56px;
+    max-height: 180px;
+    overflow-y: auto;
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    padding: 14px 18px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    margin-bottom: 24px;
+    text-align: left;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#transcript:empty {
+    display: none;
+}
+
+.transcript-entry {
+    animation: transcript-spring 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes transcript-spring {
+    0% {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==========================================================================
+   Command Input Surface
+   ========================================================================== */
+
+#input-container {
+    width: 100%;
+    display: flex;
+    gap: 8px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    transition: border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#input-container:focus-within {
+    border-color: rgba(56, 189, 248, 0.6);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18), 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+#text-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--text-primary);
+    font-family: inherit;
+    letter-spacing: -0.1px;
+}
+
+#text-input::placeholder {
+    color: var(--text-muted);
+}
+
+#send-btn {
+    background: #0284C7;
+    color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 18px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1),
+                background-color 0.15s ease,
+                box-shadow 0.15s ease;
+}
+
+#send-btn:hover {
+    background: #0369A1;
+}
+
+#send-btn:active, #send-btn.is-pressed {
+    transform: scale(0.96);
+    background: #075985;
+}
+
+/* ==========================================================================
+   Accessibility & Reduced Motion Preferences
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    
+    #orb.idle .mascot-head,
+    #orb.listening .mascot-head,
+    #orb.thinking .mascot-head,
+    #orb.speaking .mascot-head,
+    #orb.idle .mascot-eye,
+    #orb.idle .mascot-hand-left,
+    #orb.idle .mascot-hand-right {
+        animation: none !important;
+        transform: none !important;
+    }
+}
